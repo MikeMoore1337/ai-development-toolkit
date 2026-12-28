@@ -5,6 +5,7 @@ from __future__ import annotations
 import argparse
 import json
 from pathlib import Path
+import shlex
 
 MODES = {"create-design", "audit-proposal", "audit-only", "implement-approved"}
 WORKERS = {"ACTUAL_SUBAGENT", "GENERIC_SUBAGENT", "SEQUENTIAL"}
@@ -74,7 +75,16 @@ def validate_native_receipt(name: str, row: dict, mode: str) -> list[str]:
             errors.append(f"{name}: native execution {index} lacks command, exit code or result")
             continue
         command_lower = command.lower()
-        if stage == "help" or command_lower.lstrip().startswith("echo "):
+        try:
+            flags = {arg.strip("'\"").split("=", 1)[0]
+                     for arg in shlex.split(command_lower, posix=False)}
+        except ValueError:
+            errors.append(f"{name}: native execution {index} has malformed quoting")
+            continue
+        preview = (name == "design-taste-frontend" and stage in {"draw-app", "draw-page"}
+                   and flags.intersection({"--options", "--list", "--show"}))
+        if (stage == "help" or command_lower.lstrip().startswith("echo ")
+                or flags.intersection({"--help", "-h"}) or preview):
             errors.append(f"{name}: native execution {index} is a non-executing probe")
             continue
         if any(stage == kind and all(token.lower() in command_lower for token in (entry, argument))

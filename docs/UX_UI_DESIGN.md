@@ -83,6 +83,10 @@ This is a **source/routing integration**, not installation or a claimed live exe
 
 ## Original design skills - explicit ALL_THREE mode (#449)
 
+Personal MCP 0.1.20 suggests `create-design` for new app interfaces, `audit-proposal` for redesign and `audit-only` for explicit diagnosis without changes. This is a bounded language heuristic. Verify against the actual project and read the Orchestra even when its name was already in the client inventory. The client resolves preferences. MCP does not read personal files or grant approval. A diagnosis-only request remains read-only even with a reported approval flag.
+
+At visual handoff, keep help output and Taste option lists separate from the successful original stages. An options preview (`--options`, `--list`, `--show`) cannot stand in for the actual draw. Compare the installed distribution with its own immutable source. A generated Codex instruction file can differ from the repository's Claude file. On `SOURCE_DRIFT`, preserve both the installation and its inventory. Verify a separate exact copy and record which entrypoint ran.
+
 A standing user choice or an observed private-plugin preference is an existing opt-in: ordinary design requests do not need to repeat tool names. The ChatGPT adapter reads `skills/toolkit-task-router/references/USER_PREFERENCES.json` using the existing preference schema; the public file is empty, while an owner-edited private package may persist `skills.design_originals=ALL_THREE`. Missing local settings do not reset a known personal choice. Explicit project/task overrides and native-controller precedence remain; this preference grants no execution rights.
 
 Before rendering, load each selected original and check its native scope. An explicit exclusion uses `NOT_APPLICABLE_NATIVE_SCOPE` with loaded source, revision, reason and source reference. It does not satisfy the three-invocation approval gate. Image-only tasks use applicable original planning/research stages; engine, full workflow and browser completion remain separately evidenced.

@@ -122,6 +122,23 @@ class DesignOrchestraTests(unittest.TestCase):
         good["original_design_skills"]["invocations"][2]["name"] = "impeccable"
         self.assert_bad("unknown or duplicate", good)
 
+    def test_previews_and_help_cannot_be_relabelled_as_native_execution(self):
+        for name, stage, command in (
+            ("impeccable", "concept-seed", "impeccable concept-seed --help"),
+            ("ui-ux-pro-max", "design-system", "python search.py --design-system -h"),
+            ("design-taste-frontend", "draw-app", "node draw.mjs --app --list kinds"),
+            ("design-taste-frontend", "draw-app", "node draw.mjs --app --options 3"),
+            ("design-taste-frontend", "draw-page", "node draw.mjs --sector food --options=3"),
+        ):
+            with self.subTest(command=command):
+                row = {"native_execution": [{
+                    "stage": stage, "command": command, "exit_code": 0,
+                    "executor": "synthetic", "tool_result_ref": "synthetic-result",
+                    "output": "probe only",
+                }]}
+                errors = checker.validate_native_receipt(name, row, "create-design")
+                self.assertIn(f"{name}: required original design stage has no successful native execution", errors)
+
     def test_all_three_finished_requires_real_review_receipt(self):
         good = self.with_rendered_comparison(self.load_three_directions())
         good["mode"] = "implement-approved"

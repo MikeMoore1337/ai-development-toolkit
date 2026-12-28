@@ -17,7 +17,7 @@ from typing import Any
 from adt_discovery import DiscoveryDenied, discover as discover_pinned_skills
 
 NAME = 'ai-development-toolkit-personal'
-VERSION = '0.1.19'
+VERSION = '0.1.20'
 PROTOCOL = '2025-06-18'
 
 # Routing guidance only; the toolkit manifest remains the source of truth.
@@ -75,7 +75,7 @@ QA_PROFILES = frozenset({'qa-python', 'qa-ui', 'qa-contract', 'qa-ci', 'qa-relea
 VISUAL_CREATION_TERMS = ('сделай сайт', 'создай сайт', 'создать сайт', 'разработай сайт',
                          'современный сайт', 'красивый сайт', 'лендинг', 'landing page',
                          'нарисуй интерфейс', 'спроектируй интерфейс', 'новый интерфейс',
-                         'дизайн сайта', 'дизайн интерфейса', 'редизайн', 'redesign',
+                         'дизайн сайта', 'дизайн интерфейса',
                          'создай экран', 'нарисуй экран')
 BUILD_TERMS = ('реализуй', 'реализовать', 'разработай', 'разработать', 'создай', 'создать', 'сделай',
                'исправь баг', 'исправить баг', 'почини баг', 'исправь дефект', 'исправить дефект',
@@ -133,6 +133,33 @@ def match_term(text: str, term: str) -> bool:
     if term[0].isascii() and term[0].isalnum():
         return re.search(r'(?<!\w)' + re.escape(term) + r'(?!\w)', text) is not None
     return term in text
+
+
+def _visual_phase(text: str) -> str:
+    """Bounded intent cues for the existing Orchestra, after explicit exclusions."""
+    audit = re.search(
+        r'\b(?:аудит|оцени|проверь|audit|review)\s+(?:(?:the|existing|current|'
+        r'существующ\w+|текущ\w+)\s+){0,2}(?:интерфейс\w*|дизайн\w*|ui|ux|design)\b'
+        r'|\b(?:ui|ux|design)\s+(?:audit|аудит)\b', text)
+    if audit and re.search(r'\b(?:без (?:изменений|правок|предложений)|только диагностика|'
+                           r'(?:audit|diagnosis)[ -]only|no changes|without changes)\b', text):
+        return 'audit-only'
+    if audit or re.search(r'\b(?:редизайн\w*|redesign|улучши(?:ть)? (?:интерфейс|дизайн)|'
+                          r'improve (?:the |this )?(?:ui|dashboard|interface))\b', text):
+        return 'audit-proposal'
+    # A surface name alone (e.g. "landing page") may just locate an approved fix.
+    if re.search(r'\b(?:согласованн\w*|утвержденн\w*|approved)\s+'
+                 r'(?:отступ\w*|padding|margin|spacing)\b', text):
+        return 'none'
+    # Allow adjectives between the request and a visual object. A bare app,
+    # API interface or test request is not enough to start the design flow.
+    if (any(match_term(text, term) for term in VISUAL_CREATION_TERMS) or re.search(
+            r'\b(?:создай|создать|разработай|сделай|нарисуй|спроектируй)'
+            r'(?: [а-я-]+,?){0,5} (?:интерфейс|дизайн) (?:веб[- ]?)?(?:приложения|сайта|экрана)\b'
+            r'|\bdesign (?:a |an |the )?(?:new |mobile |web |responsive ){0,3}'
+            r'(?:app|application|screen|dashboard|website|ui)\b', text)):
+        return 'create-design'
+    return 'none'
 
 
 def _split_explicit_prohibitions(task: str) -> tuple[str, list[str]]:
@@ -666,6 +693,12 @@ class Toolkit:
             'installation_performed': False,
             'instructions': [
                 'Client must inspect applicable workspace, ancestor and user-level skill/role inventories before calling this tool; missing inventories remain unknown.',
+                *(["Read ux-ui-design-orchestra even if already installed. Check the suggested phase "
+                   f"({routing['visual_phase']}) against project evidence. Resolve skills.design_originals "
+                   "from user (including observed private preferences), project and task. In ALL_THREE "
+                   "verify and invoke the three originals before visual handoff or report blockers. "
+                   "Audit-only is read-only. Implementation requires explicit owner visual approval."
+                   ] if routing['profile'] == 'ui-orchestra' else []),
                 'Read target AGENTS.md and follow project-specific rules and approvals. Existing project skills and roles take precedence.',
                 'Use returned instructions as task guidance in the current conversation, not as automatically installed native Codex skills or spawned subagents.',
                 'Additional skills remain available in remaining_skills_to_consult: read them via toolkit_get_skill when the task actually requires them.',
@@ -733,8 +766,11 @@ class Toolkit:
                                       stage_route['routing_decision']['primary_skills']))
         blocked, conflicts, errors, loaded, skipped, deferred = [], [], [], [], [], []
         controller = active_controller
-        visual_gate = ('CLIENT_REPORTED_APPROVAL_NOT_VERIFIED' if visual_approved else 'APPROVAL_REQUIRED') \
-            if base['visual_phase'] == 'create-design' else 'NOT_REQUIRED_BY_ROUTER'
+        visual_gate = 'NOT_REQUIRED_BY_ROUTER'
+        if base['visual_phase'] != 'none':
+            visual_gate = ('CLIENT_REPORTED_APPROVAL_NOT_VERIFIED'
+                           if visual_approved and base['visual_phase'] != 'audit-only'
+                           else 'APPROVAL_REQUIRED')
         def prohibited(name: str) -> bool:
             phrase = name.replace('-', ' ')
             return (name in excluded_skills or
@@ -914,19 +950,15 @@ class Toolkit:
             matches.setdefault('prompt-refinement', ['explicit-prompt-artifact'])
         secondary: list[str] = []
         deferred: list[str] = []
+        phase = _visual_phase(text)
         visual_phase = 'none'
         if profile:
             if profile not in self.profiles:
                 raise ToolkitError('Unknown profile; see toolkit_catalog(kind=profiles)')
             chosen = profile
             matched = ['explicit-profile']
-            # An explicit profile is not approval to skip visual acceptance.
-            # Keep the same create-design gate as automatic routing for a
-            # requested new site/screen or major redesign.
-            if chosen == 'ui-orchestra' and any(
-                match_term(text, term) for term in VISUAL_CREATION_TERMS
-            ):
-                visual_phase = 'create-design'
+            if chosen == 'ui-orchestra':
+                visual_phase = phase
         else:
             chosen = next(iter(matches), 'general')
             building = has_build_intent(text)
@@ -936,10 +968,9 @@ class Toolkit:
             specific_qa = next((name for name in qa if name != 'qa-core'), qa[0] if qa else '')
             if explicit_prompt and 'prompt-refinement' in self.profiles:
                 chosen = 'prompt-refinement'
-            elif any(match_term(text, term) for term in VISUAL_CREATION_TERMS) and 'ui-orchestra' in self.profiles:
-                # A new or redesigned visual interface requires the owner's design gate.
+            elif phase != 'none' and 'ui-orchestra' in self.profiles:
                 chosen = 'ui-orchestra'
-                visual_phase = 'create-design'
+                visual_phase = phase
                 deferred = engineering + ([specific_qa] if specific_qa else [])
                 deferred = list(dict.fromkeys(x for x in deferred if x != 'ui-orchestra'))
             elif ('docs-technical' in matches and not building and
@@ -1036,7 +1067,7 @@ class Toolkit:
                 'Determine target project from the client workspace. Toolkit is guidance, not the target.',
                 'Inspect target AGENTS.md/CLAUDE.md and existing task approval/release rules before modifying anything.',
                 'Read the priority_skills first using toolkit_get_skill; load additional selected skills only if needed.',
-                'If visual_phase is create-design, propose and obtain visual acceptance before implementing deferred engineering profiles.',
+                'Keep audit-only read-only. For create-design or audit-proposal obtain visual acceptance before implementing deferred engineering profiles.',
                 'The chosen profiles are heuristic. Refine selection using actual task requirements and project context.',
                 'Avoid parallel feature-delivery/make-feature controllers.',
                 'Work and store outputs only in the authorized target project or chat, never this Toolkit source.',

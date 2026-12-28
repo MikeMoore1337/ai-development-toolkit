@@ -193,14 +193,14 @@ class TestToolkitMCP(unittest.TestCase):
     def test_info_read_no_mutations(self):
         before = {str(p.relative_to(self.path)):p.read_bytes() for p in self.path.rglob('*') if p.is_file()}
         self.assertEqual(self.tk.info()['toolkit_version'], '5.4.0')
-        self.assertEqual(self.tk.info()['mcp_server_version'], '0.1.19')
+        self.assertEqual(self.tk.info()['mcp_server_version'], '0.1.20')
         diagnostic = self.tk.info()['diagnostics']
         self.assertEqual('PERSONAL_MCP', diagnostic['adapter'])
-        self.assertEqual('0.1.19', diagnostic['adapter_version'])
+        self.assertEqual('0.1.20', diagnostic['adapter_version'])
         self.assertEqual('5.4.0', diagnostic['toolkit_version'])
         self.assertEqual('UNAVAILABLE', diagnostic['source_sha'])
         version = diagnostic['version_boundaries']
-        self.assertEqual('0.1.19', version['running_mcp_adapter'])
+        self.assertEqual('0.1.20', version['running_mcp_adapter'])
         self.assertEqual('5.4.0', version['toolkit_checkout_manifest'])
         self.assertEqual('UNAVAILABLE', version['toolkit_checkout_sha'])
         self.assertEqual('NOT_VERIFIED', version['published_github_release'])
@@ -369,6 +369,54 @@ class TestToolkitMCP(unittest.TestCase):
         explicit = self.tk.route('Создать REST API на FastAPI и покрыть его тестами pytest', profile='qa-python')
         self.assertEqual(explicit['profile'], 'qa-python')
         self.assertEqual(explicit['secondary_profiles'], [])
+
+    def test_design_intent_before_engineering(self):
+        requests = [
+            ('Создай современный, красивый и удобный интерфейс приложения для записи. '
+             'Покажи разные варианты дизайна для компьютера и телефона.', 'create-design'),
+            ('Разработай новый дизайн веб-приложения', 'create-design'),
+            ('Design a mobile app for reservations', 'create-design'),
+            ('Сделай глобальный редизайн существующего приложения', 'audit-proposal'),
+            ('Redesign the existing dashboard', 'audit-proposal'),
+            ('Улучши интерфейс приложения', 'audit-proposal'),
+            ('Проведи аудит существующего интерфейса без изменений', 'audit-only'),
+            ('Проведи аудит интерфейса без предложений', 'audit-only'),
+            ('Audit the existing UI, diagnosis only', 'audit-only'),
+            ('Аудит дизайна сайта и предложения по улучшению', 'audit-proposal'),
+        ]
+        for task, mode in requests:
+            with self.subTest(task=task):
+                result = self.tk.prepare_task(task, existing_skills=['ux-ui-design-orchestra'])
+                self.assertEqual(result['primary_profile'], 'ui-orchestra')
+                self.assertEqual(result['visual_phase'], mode)
+                self.assertIn('ux-ui-design-orchestra', result['already_available_skills'])
+                self.assertIn('ALL_THREE', ' '.join(result['instructions']))
+                self.assertEqual(self.tk.route(task, profile='ui-orchestra')['visual_phase'], mode)
+                stage = self.tk.prepare_stage(task, 'Implement backend API',
+                                              requested_skills=['api-design'])
+                self.assertEqual(stage['loaded_skills'], [])
+                self.assertNotIn('api-design', stage['candidate_skills'])
+                self.assertEqual(stage['visual_gate'], 'APPROVAL_REQUIRED')
+
+    def test_design_intent_exclusions(self):
+        audit = self.tk.prepare_stage('UI audit only', 'Implement backend API',
+                                      requested_skills=['api-design'], visual_approved=True)
+        self.assertEqual(audit['loaded_skills'], [])
+        self.assertEqual(audit['visual_gate'], 'APPROVAL_REQUIRED')
+        for task in ('Исправь небольшой уже согласованный отступ кнопки',
+                     'Поправь утверждённый отступ на лендинге',
+                     'Fix the approved spacing on the landing page',
+                     'Создай интерфейс API для backend', 'Создай тест интерфейса приложения',
+                     'Create a backend API for a mobile app', 'Audit the backend API',
+                     'Не делай редизайн; добавь индекс PostgreSQL'):
+            with self.subTest(task=task):
+                result = self.tk.prepare_task(task)
+                self.assertNotEqual(result['primary_profile'], 'ui-orchestra')
+                self.assertEqual(result['visual_phase'], 'none')
+                self.assertNotIn('ALL_THREE', ' '.join(result['instructions']))
+        native = self.tk.prepare_task('Redesign the existing UI', external_controller='impeccable')
+        self.assertEqual(native['status'], 'NATIVE_UPSTREAM_PASSTHROUGH')
+        self.assertEqual(native['loaded_skills'], [])
 
     def test_prepare_task_auto_missing_skills_no_project_write(self):
         before = {str(p.relative_to(self.path)): p.read_bytes()
@@ -840,7 +888,7 @@ class TestToolkitMCP(unittest.TestCase):
     def test_json_rpc(self):
         init=process(self.tk,{'jsonrpc':'2.0','id':1,'method':'initialize','params':{'protocolVersion':'2025-06-18'}})
         self.assertEqual(init['result']['serverInfo']['name'],'ai-development-toolkit-personal')
-        self.assertEqual(init['result']['serverInfo']['version'],'0.1.19')
+        self.assertEqual(init['result']['serverInfo']['version'],'0.1.20')
         self.assertEqual(len(process(self.tk,{'jsonrpc':'2.0','id':2,'method':'tools/list'})['result']['tools']),23)
         route=process(self.tk,{'jsonrpc':'2.0','id':3,'method':'tools/call','params':{'name':'toolkit_route_task','arguments':{'task':'Проведи аудит интерфейса'}}})
         self.assertEqual(route['result']['structuredContent']['profile'],'ui-orchestra')
