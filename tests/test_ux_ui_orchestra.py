@@ -164,6 +164,10 @@ class DesignOrchestraTests(unittest.TestCase):
             ("impeccable", "concept-seed", "other impeccable concept-seed"),
             ("ui-ux-pro-max", "design-system", "python inspect.py search.py --design-system"),
             ("ui-ux-pro-max", "design-system", 'python search.py "booking --design-system sample"'),
+            ("ui-ux-pro-max", "design-system", "python search.py travel # --design-system"),
+            ("ui-ux-pro-max", "design-system", "python search.py travel\necho --design-system"),
+            ("design-taste-frontend", "draw-app", "node draw.mjs --sector travel\r\necho --app"),
+            ("design-taste-frontend", "draw-app", "node draw.mjs --brief C# --app --options 3"),
         )
         for name, stage, command in cases:
             with self.subTest(command=command):
@@ -176,6 +180,8 @@ class DesignOrchestraTests(unittest.TestCase):
         for stage, command in (
             ("draw-app", r'& "C:\Program Files\node.exe" "C:\Taste Folder\draw.mjs" --app'),
             ("draw-app", 'node --no-warnings ./draw.mjs --app --brief "cafe ; seats & drinks"'),
+            ("draw-app", 'node draw.mjs --brief "table # 1" --app # --options 3'),
+            ("draw-app", 'node draw.mjs --brief C# --app'),
             ("draw-app", r'node "C:\Taste Folder\draw.mjs" --app --kind builder --out ./demo--site'),
             ("draw-page", 'node "/Taste Folder/draw.mjs" --sector restaurant --brief "app --app preview"'),
         ):

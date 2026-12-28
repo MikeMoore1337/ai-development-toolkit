@@ -46,6 +46,17 @@ NATIVE_STAGE_MARKERS = {
 }
 
 
+def _without_comment(line: str) -> str:
+    """Only an unquoted # starting a word begins a shell comment. Keep C#."""
+    quote = ""
+    for pos, char in enumerate(line):
+        if char in ("'", '"') and quote in ("", char):
+            quote = "" if quote else char
+        elif char == "#" and not quote and (pos == 0 or line[pos - 1].isspace()):
+            return line[:pos]
+    return line
+
+
 def _native_command(tokens: list[str]) -> tuple[str, list[str]]:
     """Split a single direct invocation or a supported interpreter and script."""
     if tokens[:1] == ["&"]:  # PowerShell call operator
@@ -110,6 +121,11 @@ def validate_native_receipt(name: str, row: dict, mode: str) -> list[str]:
         if not valid:
             errors.append(f"{name}: native execution {index} lacks command, exit code or result")
             continue
+        command = command.strip()
+        if "\n" in command or "\r" in command:
+            errors.append(f"{name}: native execution {index} must be a single command line")
+            continue
+        command = _without_comment(command)
         command_lower = command.lower()
         try:
             # Group quoted spans even when they start after "=". Preserve

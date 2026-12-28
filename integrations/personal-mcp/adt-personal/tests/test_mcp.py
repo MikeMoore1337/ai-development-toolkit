@@ -532,6 +532,7 @@ class TestToolkitMCP(unittest.TestCase):
 
     def test_read_only_audit_restrictions_survive_exclusions_and_approval(self):
         for task in ('Audit the UI only', 'Audit the UI, do not make changes',
+                     'Audit this UI without making changes', 'Review our UI, no code changes',
                      'Audit the UI; do not change anything', "Review the UI, don't change it",
                      'Do not change anything; review the interface design',
                      'Проведи аудит интерфейса; ничего не меняй',

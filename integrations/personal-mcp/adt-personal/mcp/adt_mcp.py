@@ -195,7 +195,7 @@ def _visual_creation(text: str) -> bool:
 def _visual_phase(text: str, excluded: list[str]) -> str:
     """Bounded intent cues for the existing Orchestra, after explicit exclusions."""
     audit = re.search(
-        r'\b(?:аудит|оцени|проверь|audit|review)\s+(?:of )?(?:(?:the|existing|current|'
+        r'\b(?:аудит|оцени|проверь|audit|review)\s+(?:of )?(?:(?:the|this|our|existing|current|'
         r'существующ\w+|текущ\w+)\s+){0,2}(?:интерфейс\w*|дизайн\w*|ui|ux|(?:user )?interface|design)\b'
         r'|\b(?:ui|ux|design)\s+(?:audit|аудит)\b', text)
     if audit:
