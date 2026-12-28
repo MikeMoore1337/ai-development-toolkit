@@ -82,7 +82,9 @@ def validate_native_receipt(name: str, row: dict, mode: str) -> list[str]:
             errors.append(f"{name}: native execution {index} has malformed quoting")
             continue
         preview = (name == "design-taste-frontend" and stage in {"draw-app", "draw-page"}
-                   and flags.intersection({"--options", "--list", "--show"}))
+                   and (flags.intersection({"--options", "--list", "--show"})
+                        or (stage == "draw-page"
+                            and flags.intersection({"--photos", "--site", "--alternatives"}))))
         if (stage == "help" or command_lower.lstrip().startswith("echo ")
                 or flags.intersection({"--help", "-h"}) or preview):
             errors.append(f"{name}: native execution {index} is a non-executing probe")

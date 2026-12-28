@@ -135,21 +135,41 @@ def match_term(text: str, term: str) -> bool:
     return term in text
 
 
-def _visual_phase(text: str) -> str:
+def _visual_text(text: str) -> str:
+    """Keep engineering design nouns out of both visual profile and phase matches."""
+    technical = r'(?:api|backend|database|schema|protocol|бэкенд\w*|баз\w* данных)'
+    design = r'(?:design|дизайн\w*)'
+    return re.sub(
+        rf'\b(?:{design} (?:(?:of|for) )?(?:(?:the|our|an?|this) )?{technical}'
+        rf'|{technical} {design})\b', ' ', text)
+
+
+def _visual_phase(text: str, excluded: list[str]) -> str:
     """Bounded intent cues for the existing Orchestra, after explicit exclusions."""
     audit = re.search(
         r'\b(?:аудит|оцени|проверь|audit|review)\s+(?:(?:the|existing|current|'
         r'существующ\w+|текущ\w+)\s+){0,2}(?:интерфейс\w*|дизайн\w*|ui|ux|design)\b'
         r'|\b(?:ui|ux|design)\s+(?:audit|аудит)\b', text)
-    if audit and re.search(r'\b(?:без (?:изменений|правок|предложений)|только диагностика|'
-                           r'(?:audit|diagnosis)[ -]only|no changes|without changes)\b', text):
-        return 'audit-only'
+    if audit:
+        # A prohibition removed from positive intent can still restrict an audit.
+        restrictions = '; '.join([text, *excluded])
+        if (re.match(r'[ -]only\b', text[audit.end():]) or re.search(
+                r"\b(?:без (?:изменений|правок|предложений)|только (?:диагностика|аудит)|"
+                r"не вноси (?:изменения|изменений|правки|правок)|(?:audit|diagnosis)[ -]only|"
+                r"only (?:audit|review)|no changes|without (?:making )?(?:any )?changes|"
+                r"(?:do not|don't) (?:make (?:any )?changes|modify|edit))\b",
+                restrictions, re.I)):
+            return 'audit-only'
     if audit or re.search(r'\b(?:редизайн\w*|redesign|улучши(?:ть)? (?:интерфейс|дизайн)|'
                           r'improve (?:the |this )?(?:ui|dashboard|interface))\b', text):
         return 'audit-proposal'
     # A surface name alone (e.g. "landing page") may just locate an approved fix.
-    if re.search(r'\b(?:согласованн\w*|утвержденн\w*|approved)\s+'
-                 r'(?:отступ\w*|padding|margin|spacing)\b', text):
+    if (re.search(r'\b(?:согласованн\w*|утвержденн\w*|approved) '
+                  r'(?:отступ\w*|padding|margin|spacing)\b', text)
+            and re.search(r'\b(?:fix|apply|adjust|correct|update|change|исправь|поправь|'
+                          r'примени|измени|обнови)\b', text)
+            and not re.search(r'\b(?:build|create|design|make|создай|создать|разработай|'
+                              r'сделай|нарисуй|спроектируй)\b', text)):
         return 'none'
     # Allow adjectives between the request and a visual object. A bare app,
     # API interface or test request is not enough to start the design flow.
@@ -940,8 +960,10 @@ class Toolkit:
         actionable_task, excluded_clauses = _split_explicit_prohibitions(task)
         text = re.sub(r'\s+', ' ', actionable_task.casefold().replace('ё', 'е'))
         no_positive_intent = bool(excluded_clauses) and not actionable_task
+        visual_text = _visual_text(text)
         matches = {
-            candidate: [term for term in terms if match_term(text, term)]
+            candidate: [term for term in terms
+                        if match_term(visual_text if candidate == 'ui-orchestra' else text, term)]
             for candidate, terms in ROUTES if candidate in self.profiles
         }
         matches = {candidate: hits for candidate, hits in matches.items() if hits}
@@ -950,7 +972,7 @@ class Toolkit:
             matches.setdefault('prompt-refinement', ['explicit-prompt-artifact'])
         secondary: list[str] = []
         deferred: list[str] = []
-        phase = _visual_phase(text)
+        phase = _visual_phase(visual_text, excluded_clauses)
         visual_phase = 'none'
         if profile:
             if profile not in self.profiles:

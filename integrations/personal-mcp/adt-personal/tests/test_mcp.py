@@ -398,6 +398,45 @@ class TestToolkitMCP(unittest.TestCase):
                 self.assertNotIn('api-design', stage['candidate_skills'])
                 self.assertEqual(stage['visual_gate'], 'APPROVAL_REQUIRED')
 
+    def test_spacing_approval_is_not_visual_approval(self):
+        for task in ('Create a landing page with approved spacing',
+                     'Создай сайт с согласованными отступами',
+                     'Design a mobile app with approved padding',
+                     'Fix the approved spacing and build a new landing page'):
+            with self.subTest(task=task):
+                result = self.tk.prepare_task(task)
+                self.assertEqual(result['visual_phase'], 'create-design')
+                stage = self.tk.prepare_stage(task, 'Implement backend API',
+                                              requested_skills=['api-design'])
+                self.assertEqual(stage['visual_gate'], 'APPROVAL_REQUIRED')
+                self.assertEqual(stage['loaded_skills'], [])
+                self.assertNotIn('api-design', stage['candidate_skills'])
+
+    def test_read_only_audit_restrictions_survive_exclusions_and_approval(self):
+        for task in ('Audit the UI only', 'Audit the UI, do not make changes',
+                     'Audit the UI; do not make changes', 'Do not make changes; review the design',
+                     'Audit the UI without making changes', 'Только аудит интерфейса',
+                     'Проведи аудит интерфейса, не вноси изменений'):
+            with self.subTest(task=task):
+                self.assertEqual(self.tk.prepare_task(task)['visual_phase'], 'audit-only')
+                stage = self.tk.prepare_stage(task, 'Implement backend API', visual_approved=True,
+                                              requested_skills=['api-design'])
+                self.assertEqual(stage['visual_gate'], 'APPROVAL_REQUIRED')
+                self.assertEqual(stage['loaded_skills'], [])
+                self.assertNotIn('api-design', stage['candidate_skills'])
+
+    def test_api_design_review_is_not_visual(self):
+        for task in ('Review the design of the API', 'Review the API design',
+                     'Проверь дизайн API', 'Audit the design of our backend'):
+            with self.subTest(task=task):
+                result = self.tk.prepare_task(task)
+                self.assertEqual(result['primary_profile'], 'backend')
+                self.assertEqual(result['visual_phase'], 'none')
+                stage = self.tk.prepare_stage(task, 'Review backend API', requested_skills=['api-design'])
+                self.assertEqual([s['name'] for s in stage['loaded_skills']], ['api-design'])
+        self.assertEqual(self.tk.prepare_task('Review the UI and the design of the API')['visual_phase'],
+                         'audit-proposal')
+
     def test_design_intent_exclusions(self):
         audit = self.tk.prepare_stage('UI audit only', 'Implement backend API',
                                       requested_skills=['api-design'], visual_approved=True)

@@ -129,6 +129,9 @@ class DesignOrchestraTests(unittest.TestCase):
             ("design-taste-frontend", "draw-app", "node draw.mjs --app --list kinds"),
             ("design-taste-frontend", "draw-app", "node draw.mjs --app --options 3"),
             ("design-taste-frontend", "draw-page", "node draw.mjs --sector food --options=3"),
+            ("design-taste-frontend", "draw-page", "node draw.mjs --sector restaurant --photos list"),
+            ("design-taste-frontend", "draw-page", "node draw.mjs --sector restaurant --site aww-pp-neue-montreal"),
+            ("design-taste-frontend", "draw-page", "node draw.mjs --sector restaurant --alternatives features"),
         ):
             with self.subTest(command=command):
                 row = {"native_execution": [{
