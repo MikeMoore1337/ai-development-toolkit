@@ -532,6 +532,10 @@ class TestToolkitMCP(unittest.TestCase):
 
     def test_read_only_audit_restrictions_survive_exclusions_and_approval(self):
         for task in ('Audit the UI only', 'Audit the UI, do not make changes',
+                     'Audit the UI; do not change anything', "Review the UI, don't change it",
+                     'Do not change anything; review the interface design',
+                     'Проведи аудит интерфейса; ничего не меняй',
+                     'Проверь интерфейс и ничего не изменяй', 'Не меняй ничего, оцени интерфейс',
                      'Read-only UI audit', 'A read only audit of the UI',
                      'Аудит интерфейса только для чтения',
                      'Проведи аудит интерфейса без внесения изменений',
@@ -546,6 +550,36 @@ class TestToolkitMCP(unittest.TestCase):
                 self.assertEqual(stage['visual_gate'], 'APPROVAL_REQUIRED')
                 self.assertEqual(stage['loaded_skills'], [])
                 self.assertNotIn('api-design', stage['candidate_skills'])
+
+    def test_ui_test_review_is_qa_without_hiding_other_visual_requests(self):
+        for task in ('Проверь UI-тесты в Playwright', 'Review UI tests', 'Review the UI test suite',
+                     'Проверь UI тесты', 'Review user interface tests', 'Audit UI-tests'):
+            with self.subTest(task=task):
+                prepared = self.tk.prepare_task(task)
+                self.assertEqual((prepared['primary_profile'], prepared['visual_phase']),
+                                 ('qa-ui', 'none'))
+                stage = self.tk.prepare_stage(task, 'Review Playwright tests',
+                                              requested_skills=['playwright-testing'])
+                self.assertEqual(stage['visual_gate'], 'NOT_REQUIRED_BY_ROUTER')
+                self.assertEqual([s['name'] for s in stage['loaded_skills']], ['playwright-testing'])
+        for task, phase in (('Review UI tests and audit the UI', 'audit-proposal'),
+                            ('Review the UI and tests', 'audit-proposal'),
+                            ('Проверь UI-тесты и создай экран оплаты', 'create-design'),
+                            ('Review UI tests and design a new interface', 'create-design')):
+            with self.subTest(task=task):
+                self.assertEqual(self.tk.prepare_task(task)['visual_phase'], phase)
+
+    def test_all_three_creation_guidance_names_required_native_stages(self):
+        task = 'Создай дизайн мобильного приложения для бронирования столов'
+        for result in (self.tk.prepare_task(task, existing_skills=['ux-ui-design-orchestra']),
+                       self.tk.prepare_stage(task, 'design', requested_skills=['ux-ui-design-orchestra'])):
+            guidance = ' '.join(result['instructions'])
+            for term in ('ALL_THREE', 'concept-seed', 'draw.mjs', '--app', '--sector',
+                         'search.py', '--design-system', 'STANDARD'):
+                self.assertIn(term, guidance)
+        for task in ('Review UI tests', 'Audit the UI only', 'Review the design of the API'):
+            self.assertNotIn('concept-seed', ' '.join(self.tk.prepare_task(task)['instructions']))
+            self.assertNotIn('concept-seed', ' '.join(self.tk.prepare_stage(task, 'Review')['instructions']))
 
     def test_api_design_review_is_not_visual(self):
         for task in ('Review the design of the API', 'Review the API design',

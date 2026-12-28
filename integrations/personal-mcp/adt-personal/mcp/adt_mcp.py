@@ -73,6 +73,15 @@ SELECTABLE = set(x for x, _ in ROUTES)
 CONFLICT_GROUP = frozenset({'make-feature', 'feature-delivery', 'adaptive-delivery'})
 QA_PROFILES = frozenset({'qa-python', 'qa-ui', 'qa-contract', 'qa-ci', 'qa-release', 'qa-security', 'qa-core'})
 API_OBJECT = r'(?:(?:rest(?:ful)?|graphql)[ -]api|api|graphql|grpc)'
+UI_TEST_OBJECT = re.compile(
+    r'\b(?:ui|user interface)[ ‑-](?:tests?|testing|тест(?:ы|а|ов|ам|ами|ах|ирование|ирования)?)\b')
+CREATION_GUIDANCE = (
+    'Only for effective ALL_THREE in create-design, verify applicability and run the authorized '
+    'original stages before visual handoff. Record Impeccable concept-seed (context and detect '
+    'alone are insufficient), a completed Taste draw.mjs --app or --sector (not a preview), '
+    'and UI UX Pro Max search.py --design-system. Keep command, exit code and result evidence '
+    'for each. Report missing stages as blockers. STANDARD remains selective.'
+)
 VISUAL_CREATION_TERMS = ('современный сайт', 'красивый сайт', 'лендинг', 'landing page',
                          'новый интерфейс', 'дизайн сайта', 'дизайн интерфейса')
 BUILD_TERMS = ('реализуй', 'реализовать', 'разработай', 'разработать', 'создай', 'создать', 'сделай',
@@ -135,6 +144,8 @@ def match_term(text: str, term: str) -> bool:
 
 def _visual_text(text: str) -> str:
     """Mask only the technical object, preserving other UI clauses in mixed tasks."""
+    # In "review UI tests", the object is the tests. Keep any later design clause.
+    text = UI_TEST_OBJECT.sub('tests', text)
     technical = rf'(?:{API_OBJECT}|backend|database|schema|protocol|бэкенд\w*|баз\w* данных)'
     design = r'(?:redesign|design|(?:ре)?дизайн\w*)'
     # Keep a separator so a verb cannot reach across a masked technical noun.
@@ -174,7 +185,7 @@ def _visual_phase(text: str, excluded: list[str]) -> str:
     """Bounded intent cues for the existing Orchestra, after explicit exclusions."""
     audit = re.search(
         r'\b(?:аудит|оцени|проверь|audit|review)\s+(?:of )?(?:(?:the|existing|current|'
-        r'существующ\w+|текущ\w+)\s+){0,2}(?:интерфейс\w*|дизайн\w*|ui|ux|user interface|design)\b'
+        r'существующ\w+|текущ\w+)\s+){0,2}(?:интерфейс\w*|дизайн\w*|ui|ux|user interface|interface design|design)\b'
         r'|\b(?:ui|ux|design)\s+(?:audit|аудит)\b', text)
     if audit:
         # A prohibition removed from positive intent can still restrict an audit.
@@ -182,9 +193,10 @@ def _visual_phase(text: str, excluded: list[str]) -> str:
         if (re.match(r'[ -]only\b', text[audit.end():]) or re.search(
                 r"\b(?:без (?:внесения )?(?:изменений|правок|предложений)|"
                 r"только (?:диагностика|аудит|для чтения)|read[ -]only|"
-                r"не вноси (?:изменения|изменений|правки|правок)|(?:audit|diagnosis)[ -]only|"
+                r"не (?:меняй|изменяй|правь|редактируй|вноси (?:изменения|изменений|правки|правок))|"
+                r"(?:audit|diagnosis)[ -]only|"
                 r"only (?:audit|review)|no changes|without (?:making )?(?:any )?changes|"
-                r"(?:do not|don't) (?:make (?:any )?changes|modify|edit))\b",
+                r"(?:do not|don['’]t) (?:make (?:any )?changes|change|modify|edit))\b",
                 restrictions, re.I)):
             return 'audit-only'
     if audit or re.search(r'\b(?:редизайн\w*|redesign|улучши(?:ть)? (?:интерфейс|дизайн)|'
@@ -749,6 +761,7 @@ class Toolkit:
                    "verify and invoke the three originals before visual handoff or report blockers. "
                    "Audit-only is read-only. Implementation requires explicit owner visual approval."
                    ] if routing['profile'] == 'ui-orchestra' else []),
+                *([CREATION_GUIDANCE] if routing['visual_phase'] == 'create-design' else []),
                 'Read target AGENTS.md and follow project-specific rules and approvals. Existing project skills and roles take precedence.',
                 'Use returned instructions as task guidance in the current conversation, not as automatically installed native Codex skills or spawned subagents.',
                 'Additional skills remain available in remaining_skills_to_consult: read them via toolkit_get_skill when the task actually requires them.',
@@ -900,6 +913,7 @@ class Toolkit:
             'installation_status': 'NOT_VERIFIED', 'client_activation': 'NOT_OBSERVED',
             'execution': 'NOT_RUN', 'project_files_changed': False,
             'instructions': [
+                *([CREATION_GUIDANCE] if base['visual_phase'] == 'create-design' else []),
                 'Client decides applicability and enforces user and project rules; lexical routing does not resolve every prohibition or conflict.',
                 'Record a digest only after the complete instruction is available in the current context; read truncated text with toolkit_get_skill.',
                 'Reassess on a meaningful stage change; send only the selected batch and relevant previously consulted digests.',
@@ -997,6 +1011,8 @@ class Toolkit:
             for candidate, terms in ROUTES if candidate in self.profiles
         }
         matches = {candidate: hits for candidate, hits in matches.items() if hits}
+        if 'qa-ui' in self.profiles and (ui_test := UI_TEST_OBJECT.search(text)):
+            matches.setdefault('qa-ui', [ui_test.group()])
         explicit_prompt = _explicit_prompt_request(text)
         if explicit_prompt and 'prompt-refinement' in self.profiles:
             matches.setdefault('prompt-refinement', ['explicit-prompt-artifact'])
