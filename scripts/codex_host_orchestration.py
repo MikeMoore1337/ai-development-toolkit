@@ -16,6 +16,8 @@ from typing import Any
 from uuid import UUID
 
 BASE = Path(__file__).with_name("model_switching_adapters.py")
+REVIEW_PREFIX = ("Independent read-only review. Do not edit files, delegate, switch models "
+                 "or perform external writes.\n")
 
 
 class HostOrchestrationError(ValueError):
@@ -96,8 +98,10 @@ def prepare(
     """
     adapter = _adapter()
     policy = adapter._advisor()
+    same_model_review = (native_runtime == "V2" and isinstance(consent, dict)
+                         and consent.get("purpose") == "INDEPENDENT_REVIEW")
     try:
-        approval = policy.authorize(request, consent)
+        approval = policy.authorize(request, consent, codex_v2_review=same_model_review)
         used = adapter._state(state, request)
     except (ValueError, OSError, KeyError, TypeError) as exc:
         raise HostOrchestrationError("CONSENT_OR_STATE_DENIED") from exc
@@ -122,6 +126,10 @@ def prepare(
         raise HostOrchestrationError("PER_CALL_CONFIRMATION_REQUIRED")
     if type(confirmed_for_this_call) is not bool or not isinstance(context, str) or not context.strip() or len(context) > 16000:
         raise HostOrchestrationError("INVALID_CONTEXT_OR_CONFIRMATION")
+    if same_model_review:
+        context = REVIEW_PREFIX + context
+        if len(context) > 16000:
+            raise HostOrchestrationError("INVALID_CONTEXT_OR_CONFIRMATION")
     if request["delegation"] != "VERIFIED":
         raise HostOrchestrationError("NATIVE_DELEGATION_NOT_VERIFIED")
     if (not adapter._same_capabilities(request, client_snapshot)
@@ -164,6 +172,8 @@ def prepare(
     }
     if native_runtime == "V2":
         plan["native_runtime"] = "V2"
+    if same_model_review:
+        plan["purpose"] = consent["purpose"]
     plan["plan_fingerprint"] = _digest(plan)
     return plan
 
@@ -187,6 +197,9 @@ def review(plan: dict, spawn_response: dict, wait_response: dict,
     if not isinstance(plan, dict) or plan.get("schema_version") not in (1, 2):
         raise HostOrchestrationError("INVALID_PREFLIGHT_PLAN")
     v2 = plan["schema_version"] == 2
+    same_model_review = plan.get("primary_model") == plan.get("requested_model")
+    if same_model_review:
+        base_fields.add("purpose")
     if set(plan) != (base_fields | ({"native_runtime"} if v2 else set())):
         raise HostOrchestrationError("INVALID_PREFLIGHT_PLAN")
     original = {k: v for k, v in plan.items() if k != "plan_fingerprint"}
@@ -214,6 +227,13 @@ def review(plan: dict, spawn_response: dict, wait_response: dict,
         and bool(args["message"].strip()) and len(args["message"]) <= 16000
     )
     if not common_valid:
+        raise HostOrchestrationError("INVALID_NATIVE_PLAN")
+    if same_model_review and not (
+            v2 and plan["purpose"] == "INDEPENDENT_REVIEW"
+            and plan["mode"] == "RECOMMEND_WITH_CONFIRMATION"
+            and plan["expected_extra_calls_after_claim"] == 1
+            and args["message"].startswith(REVIEW_PREFIX)
+            and args["message"][len(REVIEW_PREFIX):].strip()):
         raise HostOrchestrationError("INVALID_NATIVE_PLAN")
     if v2:
         expected = "adt_review_" + hashlib.sha256(

@@ -294,6 +294,13 @@ tools and local Python interpreter, but never Codex CLI:
    V1 or V2; include exact subscription_guard only for user-approved
    manual included-allowance mode. A preflight plan/fingerprint is NOT
    a reservation.
+   Only for an explicitly authorized independent review on the current
+   model, use native V2 with consent.purpose=INDEPENDENT_REVIEW,
+   mode=RECOMMEND_WITH_CONFIRMATION, approved_models=[current_model]
+   and max_extra_calls=1. Use a fresh read-only reviewer with fork_turns=none.
+   Keep the same task and inventory binding, per-call confirmation, cost
+   guard and one-shot lease. Never infer this consent from SINGLE_MODEL,
+   use it for automatic selection or retry a consumed reservation.
 4. Use the trusted local Toolkit source's
    scripts/codex_host_one_shot.py via local Python (NOT Codex CLI).
    Call init --root on a host-approved private, absolute user ledger path,

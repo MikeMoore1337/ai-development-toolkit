@@ -69,6 +69,97 @@ class IncludedOnlyManualConsultationTests(unittest.TestCase):
             subscription_guard=guard if guard is not None else self.guard,
         )
 
+    def review_args(self):
+        return dict(
+            request=self.req, state=self.state, context=self.context,
+            consent=dict(self.consent, purpose="INDEPENDENT_REVIEW",
+                         approved_models=["primary"]),
+            target_model="primary", confirmed_for_this_call=True,
+            native_runtime="V2", subscription_guard=dict(self.guard, requested_model="primary"),
+            client_snapshot=dict(self.req, native_runtime="V2", native_model_override="VERIFIED"),
+        )
+
+    def test_same_model_review_is_explicit_manual_and_one_shot(self):
+        args = self.review_args()
+        plan = contract.prepare(**args)
+        self.assertEqual(plan["purpose"], "INDEPENDENT_REVIEW")
+        self.assertEqual(plan["billing_attestation"], "OWNER_DECLARED_INCLUDED_USAGE_NOT_ATTESTED")
+        spawn = plan["native_spawn_arguments"]
+        self.assertEqual(spawn["model"], self.req["current_model"])
+        self.assertEqual(spawn["fork_turns"], "none")
+        self.assertIn("read-only", spawn["message"])
+        self.assertTrue(spawn["message"].endswith(self.context))
+        with tempfile.TemporaryDirectory() as root:
+            claim = {k: v for k, v in args.items() if k not in ("target_model", "native_runtime")}
+            for change in (dict(confirmed_for_this_call=False),
+                           dict(context="changed"), dict(subscription_guard=None),
+                           dict(consent=dict(self.consent, approved_models=["primary"]))):
+                with self.subTest(change=change), self.assertRaises(ValueError):
+                    ledger.claim(root, plan, **{**claim, **change})
+            self.assertEqual(ledger.claim(root, plan, **claim)["status"], "HOST_ONE_SHOT_RESERVED")
+            with self.assertRaisesRegex(ValueError, "TASK_ALREADY_RESERVED"):
+                ledger.claim(root, plan, **claim)
+            ref = "/root/" + spawn["task_name"]
+            status = {"agents": [{"agent_name": ref, "agent_status": {"completed": "done"}}]}
+            result = ledger.record_outcome(root, plan, {"task_name": ref}, status)
+            self.assertEqual(result["review_status"], "HOST_COMPLETED_MODEL_UNVERIFIED")
+            self.assertFalse(result["repeat_allowed"])
+            with self.assertRaises(ValueError):
+                ledger.record_outcome(root, plan, {"task_name": ref}, status)
+
+    def test_same_model_review_cannot_relax_existing_gates(self):
+        args = self.review_args()
+        consent = args["consent"]
+        advisor = load("adaptive_execution_advisor")
+        with self.assertRaises(ValueError):
+            advisor.authorize(self.req, consent)
+        with self.assertRaises(ValueError):
+            advisor.authorize(self.req, dict(self.consent, approved_models=["primary"]))
+        for change in [
+                dict(consent=dict(self.consent, approved_models=["primary"])),
+                dict(consent=dict(consent, purpose="IMPLEMENTATION")),
+                dict(consent=dict(consent, mode="SINGLE_MODEL")),
+                dict(consent=dict(consent, mode="AUTO_OPT_IN")),
+                dict(consent=dict(consent, approved_models=["primary", "approved"])),
+                dict(consent=dict(consent, max_extra_calls=2)),
+                dict(consent=dict(consent, task_id="other")),
+                dict(consent=dict(consent, inventory_revision="stale")),
+                dict(native_runtime="V1"), dict(confirmed_for_this_call=False),
+                dict(state=dict(self.state, revoked=True)), dict(state=dict(self.state, calls_used=1)),
+                dict(client_snapshot=dict(args["client_snapshot"], native_model_override="UNKNOWN")),
+                dict(client_snapshot=dict(args["client_snapshot"], inventory_revision="other")),
+                dict(target_model="approved"), dict(subscription_guard=None),
+                dict(subscription_guard=self.guard),
+                dict(request=dict(self.req, available_models=["approved"])),
+                dict(context=""), dict(context="x" * 16000)]:
+            with self.subTest(change=list(change)), self.assertRaises(ValueError):
+                contract.prepare(**{**args, **change})
+        for key, value in args["subscription_guard"].items():
+            if value is True:
+                with self.subTest(guard=key), self.assertRaises(ValueError):
+                    contract.prepare(**{**args, "subscription_guard":
+                                       {**args["subscription_guard"], key: False}})
+
+    def test_same_model_review_with_verified_cost_still_needs_manual_consent(self):
+        args = self.review_args()
+        for field in ("request", "client_snapshot"):
+            args[field] = dict(args[field], zero_incremental_cost_verified=True,
+                               available_models=["primary"])
+        args.pop("subscription_guard")
+        plan = contract.prepare(**args)
+        with self.assertRaisesRegex(ValueError, "PER_CALL_CONFIRMATION_REQUIRED"):
+            contract.prepare(**{**args, "confirmed_for_this_call": False})
+        with self.assertRaises(ValueError):
+            contract.prepare(**{**args, "consent": dict(args["consent"], mode="AUTO_OPT_IN")})
+        for change in (dict(mode="AUTO_OPT_IN"), dict(purpose="OTHER"),
+                       dict(expected_extra_calls_after_claim=2)):
+            altered = dict(plan, **change)
+            altered.pop("plan_fingerprint")
+            altered["plan_fingerprint"] = contract._digest(altered)
+            ref = plan["native_spawn_arguments"]["task_name"]
+            with self.subTest(change=change), self.assertRaisesRegex(ValueError, "INVALID_NATIVE_PLAN"):
+                contract.review(altered, {"task_name": ref}, {"agents": []})
+
     def test_unknown_cost_requires_explicit_owner_guard(self):
         with self.assertRaisesRegex(ValueError, "ZERO_INCREMENTAL_COST_NOT_VERIFIED"):
             contract.prepare(self.req, self.consent, "approved", self.state,

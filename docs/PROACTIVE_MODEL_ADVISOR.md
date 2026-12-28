@@ -218,6 +218,22 @@ call or blocks routine task progress. Source tests cannot prove client behavior.
 
 Native #401 acceptance found the client may omit the new-risk MCP checkpoint after confirming real defects. An independent, **separately trusted and manually enabled** [Stop hook](MODEL_ADVISOR_STOP_HOOK.md) can ask the current model to show an optional review advisory at turn end **only if a separately trusted host provides task-scoped ownership** (`adt_workflow_scope=TOOLKIT_MODEL_ADVISOR`). Stock Codex Stop events cannot provide that field, so the hook is intentionally inert there, preserving external-native workflows. Assistant-written markers cannot activate it. It is never installed by the Advisor setup, does not execute another model, and requires native acceptance after host support becomes available.
 
+## Independent review on the current model
+
+When the owner explicitly approves one independent review on the current
+model, the Codex V2 host sets `consent.purpose=INDEPENDENT_REVIEW` for
+`toolkit_codex_prepare_delegation`. Keep `mode=RECOMMEND_WITH_CONFIRMATION`,
+`approved_models=[current_model]`, `max_extra_calls=1` and per-call
+confirmation. Use the same task ID, live inventory revision, verified V2
+capabilities, cost evidence or complete subscription guard, and one-shot
+ledger described below. Pass the original context to the claim. The plan
+binds the purpose and prefixes the reviewer message with read-only
+instructions. The host must enforce permissions and use `fork_turns=none`.
+
+The review consumes one extra call. It does not change the primary model.
+`SINGLE_MODEL`, automatic selection, generic dispatch and V1 do not accept
+this exception. A declared purpose alone grants no permission.
+
 ## Approved native delegation for V1/V2
 
 An advisor choice does not execute a model. Native consultation requires
