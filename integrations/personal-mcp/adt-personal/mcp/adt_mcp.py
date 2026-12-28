@@ -55,7 +55,7 @@ ROUTES: tuple[tuple[str, tuple[str, ...]], ...] = (
     ('qa-contract', ('contract test', 'контрактн тест', 'совместимост api')),
     ('qa-release', ('release gate', 'регрессионн', 'релизн проверк', 'проверка релиз')),
     ('qa-core', ('test cases', 'тест-кейс', 'тестировани', 'покрой тест', 'покрой проект', 'покрой код', 'тестами', 'тесты', 'тестов', 'unit test', 'unit-тест', 'tests', 'протестиру', 'написать тест', 'напиши тест', 'добавь тест', 'qa audit', 'проверь качеств')),
-    ('backend', ('backend', 'бэкенд', 'бэкенда', 'серверн', 'api endpoint', 'api метод', 'базу данных', 'fastapi', 'django', 'flask', 'rest api', 'restful api', 'graphql', 'grpc', 'эндпоинт', 'эндпойнт', 'api')),
+    ('backend', ('backend', 'бэкенд', 'бэкенда', 'серверн', 'api endpoint', 'api метод', 'базу данных', 'базы данных', 'база данных', 'database', 'fastapi', 'django', 'flask', 'rest api', 'restful api', 'graphql', 'grpc', 'эндпоинт', 'эндпойнт', 'api')),
     ('frontend', ('frontend', 'фронтенд', 'фронтенда', 'react', 'vue', 'svelte', 'компонент ui', 'сайт', 'лендинг', 'веб-приложен', 'web app')),
     ('fullstack', ('fullstack', 'фулстек', 'сквозн функци', 'ui и api', 'frontend and backend')),
     ('data-engineering', ('data pipeline', 'etl', 'хранилище данных', 'миграция данных')),
@@ -72,11 +72,9 @@ ROUTES: tuple[tuple[str, tuple[str, ...]], ...] = (
 SELECTABLE = set(x for x, _ in ROUTES)
 CONFLICT_GROUP = frozenset({'make-feature', 'feature-delivery', 'adaptive-delivery'})
 QA_PROFILES = frozenset({'qa-python', 'qa-ui', 'qa-contract', 'qa-ci', 'qa-release', 'qa-security', 'qa-core'})
-VISUAL_CREATION_TERMS = ('сделай сайт', 'создай сайт', 'создать сайт', 'разработай сайт',
-                         'современный сайт', 'красивый сайт', 'лендинг', 'landing page',
-                         'нарисуй интерфейс', 'спроектируй интерфейс', 'новый интерфейс',
-                         'дизайн сайта', 'дизайн интерфейса',
-                         'создай экран', 'нарисуй экран')
+API_OBJECT = r'(?:(?:rest(?:ful)?|graphql)[ -]api|api|graphql|grpc)'
+VISUAL_CREATION_TERMS = ('современный сайт', 'красивый сайт', 'лендинг', 'landing page',
+                         'новый интерфейс', 'дизайн сайта', 'дизайн интерфейса')
 BUILD_TERMS = ('реализуй', 'реализовать', 'разработай', 'разработать', 'создай', 'создать', 'сделай',
                'исправь баг', 'исправить баг', 'почини баг', 'исправь дефект', 'исправить дефект',
                'исправь ошибку', 'исправить ошибку', 'почини ошибку', 'fix bug', 'fix defect', 'refactor feature',
@@ -136,19 +134,43 @@ def match_term(text: str, term: str) -> bool:
 
 
 def _visual_text(text: str) -> str:
-    """Keep engineering design nouns out of both visual profile and phase matches."""
-    technical = r'(?:api|backend|database|schema|protocol|бэкенд\w*|баз\w* данных)'
-    design = r'(?:design|дизайн\w*)'
+    """Mask only the technical object, preserving other UI clauses in mixed tasks."""
+    technical = rf'(?:{API_OBJECT}|backend|database|schema|protocol|бэкенд\w*|баз\w* данных)'
+    design = r'(?:redesign|design|(?:ре)?дизайн\w*)'
+    # Keep a separator so a verb cannot reach across a masked technical noun.
+    text = re.sub(rf'\b(?:интерфейс\w* {API_OBJECT}|{API_OBJECT} (?:interface|интерфейс\w*)|'
+                  rf'(?<!user )interface (?:for |of )?(?:the )?{API_OBJECT})\b', 'api', text)
     return re.sub(
         rf'\b(?:{design} (?:(?:of|for) )?(?:(?:the|our|an?|this) )?{technical}'
-        rf'|{technical} {design})\b', ' ', text)
+        rf'|{technical} {design})\b', ' # ', text)
+
+
+def _visual_creation(text: str) -> bool:
+    """Bind the creation action to a UI object, not a test or a bare app build."""
+    ru_action = r'(?:создай|создать|создание|разработай|разработать|сделай|нарисуй|спроектируй)'
+    ru_modifiers = r'(?:(?:[а-я-]+(?:ый|ой|ий|ого|его)|и|мне),? ){0,5}'
+    ru_surface = r'(?:(?:веб[- ]?)?приложения|сайта|экрана|интерфейса)'
+    # One action may govern two objects ("build a REST API and a UI").
+    ru_first = rf'(?:(?:{API_OBJECT}|backend|бэкенд) и )?'
+    if re.search(rf'\b{ru_action} {ru_first}{ru_modifiers}(?:интерфейса?|экрана?|ui|сайт|лендинг|'
+                 rf'дизайна? (?:для )?{ru_modifiers}{ru_surface})\b(?![- ]тест)', text):
+        return True
+    # E.g. "design a mobile booking app", "create a web app design" and
+    # "build a booking screen". Stop at a new clause, technical object or test.
+    modifiers = r'(?:(?!(?:and|for|of|to|without|api|backend|test\w*)\b)[a-z-]+ ){0,5}'
+    first = rf'(?:(?:an? |the )?(?:{API_OBJECT}|backend) and )?'
+    surface = r'(?:app|application|website)'
+    visual = rf'(?:ui|interface|screen|dashboard|landing page|{surface} design)'
+    return bool(re.search(
+        rf'\b(?:(?:create|build|make|design) {first}{modifiers}{visual}|design {modifiers}{surface})'
+        r'\b(?! (?:reader|test\w*)\b)', text))
 
 
 def _visual_phase(text: str, excluded: list[str]) -> str:
     """Bounded intent cues for the existing Orchestra, after explicit exclusions."""
     audit = re.search(
         r'\b(?:аудит|оцени|проверь|audit|review)\s+(?:(?:the|existing|current|'
-        r'существующ\w+|текущ\w+)\s+){0,2}(?:интерфейс\w*|дизайн\w*|ui|ux|design)\b'
+        r'существующ\w+|текущ\w+)\s+){0,2}(?:интерфейс\w*|дизайн\w*|ui|ux|user interface|design)\b'
         r'|\b(?:ui|ux|design)\s+(?:audit|аудит)\b', text)
     if audit:
         # A prohibition removed from positive intent can still restrict an audit.
@@ -171,29 +193,27 @@ def _visual_phase(text: str, excluded: list[str]) -> str:
             and not re.search(r'\b(?:build|create|design|make|создай|создать|разработай|'
                               r'сделай|нарисуй|спроектируй)\b', text)):
         return 'none'
-    # Allow adjectives between the request and a visual object. A bare app,
-    # API interface or test request is not enough to start the design flow.
-    if (any(match_term(text, term) for term in VISUAL_CREATION_TERMS) or re.search(
-            r'\b(?:создай|создать|разработай|сделай|нарисуй|спроектируй)'
-            r'(?: [а-я-]+,?){0,5} (?:интерфейс|дизайн) (?:веб[- ]?)?(?:приложения|сайта|экрана)\b'
-            r'|\bdesign (?:a |an |the )?(?:new |mobile |web |responsive ){0,3}'
-            r'(?:app|application|screen|dashboard|website|ui)\b', text)):
+    # Explicit creation survives a simultaneous QA request. A surface name
+    # alone can instead be the target of an interface test.
+    if _visual_creation(text) or (
+            not re.search(r'\b(?:test\w*|(?:про)?тест\w*)\b', text)
+            and any(match_term(text, term) for term in VISUAL_CREATION_TERMS)):
         return 'create-design'
     return 'none'
 
 
 def _split_explicit_prohibitions(task: str) -> tuple[str, list[str]]:
     """Bounded prefix-only exclusions, not semantic language understanding."""
-    negative_start = re.compile(
-        r"^(?:не\s+(?:нужен|нужна|нужно|нужны|надо|хочу|делай|проводи|создавай|используй|использовать|применяй|применять)|"
-        r"do\s+not|don't|skip|no\s+need\s+to)\b", re.I)
+    negative_start = (
+        r"(?:не\s+(?:нужен|нужна|нужно|нужны|надо|хочу|делай|проводи|создавай|проектируй|рисуй|"
+        r"используй|использовать|применяй|применять)|do\s+not|don't|skip|no\s+need\s+to)\b")
     actionable, excluded = [], []
-    for chunk in re.split(r"\s*;\s*", task):
+    for chunk in re.split(rf";|(?:[,.!?]\s*|\s+(?:and|и)\s+)(?={negative_start})", task, flags=re.I):
         chunk = chunk.strip()
         if not chunk:
             continue
-        if negative_start.match(chunk):
-            pieces = re.split(r"[:,]\s*", chunk, maxsplit=1)
+        if re.match(negative_start, chunk, re.I):
+            pieces = re.split(r"[:,.!?]\s*", chunk, maxsplit=1)
             excluded.append(pieces[0])
             if len(pieces) == 2 and len(pieces[1].split()) >= 2:
                 actionable.append(pieces[1])
@@ -963,7 +983,7 @@ class Toolkit:
         visual_text = _visual_text(text)
         matches = {
             candidate: [term for term in terms
-                        if match_term(visual_text if candidate == 'ui-orchestra' else text, term)]
+                        if match_term(visual_text if candidate in ('ui-orchestra', 'ux-design') else text, term)]
             for candidate, terms in ROUTES if candidate in self.profiles
         }
         matches = {candidate: hits for candidate, hits in matches.items() if hits}

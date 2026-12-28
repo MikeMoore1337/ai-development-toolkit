@@ -398,6 +398,99 @@ class TestToolkitMCP(unittest.TestCase):
                 self.assertNotIn('api-design', stage['candidate_skills'])
                 self.assertEqual(stage['visual_gate'], 'APPROVAL_REQUIRED')
 
+    def test_new_interface_and_screen_require_visual_approval(self):
+        for task in (
+            'Создай дизайн мобильного приложения для бронирования столов',
+            'Создай интерфейс для бронирования столов',
+            'Сделай дизайн веб-приложения для клуба',
+            'Создай дизайн для мобильного приложения',
+            'Создание пользовательского интерфейса для кассира',
+            'Разработай удобный пользовательский интерфейс',
+            'Спроектируй новый экран бронирования',
+            'Создание экрана входа в приложение',
+            'Design a mobile booking app',
+            'Create a user interface for reservations',
+            'Create an interface for table reservations',
+            'Create a responsive web app design',
+            'Build a booking screen for mobile',
+            'Создай интерфейс для бронирования и реализуй REST API',
+            'Создай REST API и пользовательский интерфейс',
+            'Build a REST API and a user interface for bookings',
+            'Review the design of the REST API and create a UI for bookings',
+        ):
+            with self.subTest(task=task):
+                prepared = self.tk.prepare_task(task, existing_skills=['ux-ui-design-orchestra'])
+                self.assertEqual((prepared['primary_profile'], prepared['visual_phase']),
+                                 ('ui-orchestra', 'create-design'))
+                self.assertIn('ALL_THREE', ' '.join(prepared['instructions']))
+                self.assertNotIn('api-design', prepared['selected_skills'])
+                if 'REST API' in task:
+                    self.assertIn('backend', prepared['deferred_profiles'])
+                args = dict(task=task, stage='Implement backend API', requested_skills=['api-design'])
+                stage = self.tk.prepare_stage(**args)
+                self.assertEqual(stage['visual_gate'], 'APPROVAL_REQUIRED')
+                self.assertEqual(stage['deferred_skills'], ['api-design'])
+                self.assertEqual(stage['loaded_skills'], [])
+                for field in ('candidate_skills', 'suggested_skills'):
+                    self.assertNotIn('api-design', stage[field])
+                approved = self.tk.prepare_stage(**args, visual_approved=True)
+                self.assertEqual(approved['visual_gate'], 'CLIENT_REPORTED_APPROVAL_NOT_VERIFIED')
+                self.assertEqual([s['name'] for s in approved['loaded_skills']], ['api-design'])
+
+    def test_qualified_api_and_database_design_stay_backend(self):
+        for task in (
+            'Проверь дизайн REST API', 'Review the design of the REST API',
+            'Проверь дизайн GraphQL API', 'Review the GraphQL API design',
+            'Audit the design of our RESTful API', 'REST API design audit',
+            'Проверь дизайн базы данных', 'Review the database design',
+            'Спроектируй базу данных бронирований', 'Design a database schema',
+            'Создай интерфейс REST API', 'Design an API interface for a mobile app',
+            'Спроектируй интерфейс GraphQL API', 'Redesign the REST API',
+            'Design an interface for the REST API',
+            'Create a REST API and tests for the UI',
+            'Реализуй REST API и не делай редизайн интерфейса',
+            'Не создавай интерфейс; проверь дизайн REST API',
+            'Implement the backend API, do not design a screen',
+        ):
+            with self.subTest(task=task):
+                prepared = self.tk.prepare_task(task)
+                self.assertEqual((prepared['primary_profile'], prepared['visual_phase']),
+                                 ('backend', 'none'))
+                self.assertNotIn('ALL_THREE', ' '.join(prepared['instructions']))
+                stage = self.tk.prepare_stage(task, 'Implement backend API',
+                                              requested_skills=['api-design'])
+                self.assertEqual(stage['visual_gate'], 'NOT_REQUIRED_BY_ROUTER')
+                self.assertEqual([s['name'] for s in stage['loaded_skills']], ['api-design'])
+
+    def test_visual_intent_boundaries(self):
+        for task in ('Создай тест интерфейса приложения', 'Тестирование интерфейса',
+                     'Создай тесты для экрана входа', 'Create UI tests for a mobile app',
+                     'Create a screen reader test', 'Create a user interface test',
+                     'Протестируй новый интерфейс', 'Создай тесты для лендинга',
+                     'Create tests for the landing page', 'Test the new landing page',
+                     'Build a web app with a backend', 'Создай приложение для бронирования',
+                     'Fix the approved padding on the booking screen',
+                     'Поправь утверждённые отступы на экране бронирования'):
+            with self.subTest(task=task):
+                prepared = self.tk.prepare_task(task)
+                self.assertNotEqual(prepared['primary_profile'], 'ui-orchestra')
+                self.assertEqual(prepared['visual_phase'], 'none')
+        for task, phase in (
+            ('Редизайн существующего интерфейса приложения', 'audit-proposal'),
+            ('Redesign the existing user interface', 'audit-proposal'),
+            ('Проведи аудит интерфейса без изменений', 'audit-only'),
+            ('Audit the UI only; review the design of the REST API', 'audit-only'),
+        ):
+            with self.subTest(task=task):
+                self.assertEqual(self.tk.prepare_task(task)['visual_phase'], phase)
+        task = 'Создай интерфейс для бронирования'
+        native = self.tk.prepare_stage(task, 'Implement backend API', external_controller='impeccable')
+        self.assertEqual(native['status'], 'NATIVE_UPSTREAM_PASSTHROUGH')
+        excluded = self.tk.prepare_stage(task, 'Implement backend API', requested_skills=['api-design'],
+                                         visual_approved=True, excluded_skills=['api-design'])
+        self.assertEqual(excluded['loaded_skills'], [])
+        self.assertIn('api-design', excluded['excluded_skills'])
+
     def test_spacing_approval_is_not_visual_approval(self):
         for task in ('Create a landing page with approved spacing',
                      'Создай сайт с согласованными отступами',
