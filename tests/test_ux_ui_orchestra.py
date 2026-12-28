@@ -170,6 +170,24 @@ class DesignOrchestraTests(unittest.TestCase):
                 self.assertTrue(checker.validate_native_receipt(
                     "design-taste-frontend", {"native_execution": [options]}, "create-design"))
 
+    def test_taste_flags_inside_assignment_quotes_do_not_change_the_stage(self):
+        for original, wrong, command in (
+            ('draw-page', 'draw-app', 'node draw.mjs --sector restaurant --brief="booking --app demo"'),
+            ('draw-page', 'draw-app', "node draw.mjs --sector restaurant --brief='booking --app --help demo'"),
+            ('draw-page', 'draw-app', r'node C:\Taste\draw.mjs --sector restaurant --brief="a --options 2"'),
+            ('draw-app', 'draw-page', 'node draw.mjs --app --kind commerce --brief="foo --site --sector bar"'),
+        ):
+            with self.subTest(command=command):
+                record = dict(command=command, stage=original, exit_code=0, output="direction sheet",
+                              executor="synthetic", tool_result_ref="synthetic-result")
+                def errors(**changes):
+                    return checker.validate_native_receipt(
+                        "design-taste-frontend", {"native_execution": [{**record, **changes}]}, "create-design")
+                self.assertEqual(errors(), [])
+                self.assertTrue(errors(stage=wrong))
+                self.assertTrue(errors(command=command + " --options 2"))
+                self.assertTrue(errors(command=command + ' --out="unterminated'))
+
     def test_all_three_finished_requires_real_review_receipt(self):
         good = self.with_rendered_comparison(self.load_three_directions())
         good["mode"] = "implement-approved"

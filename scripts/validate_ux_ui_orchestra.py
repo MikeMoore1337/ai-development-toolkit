@@ -76,7 +76,12 @@ def validate_native_receipt(name: str, row: dict, mode: str) -> list[str]:
             continue
         command_lower = command.lower()
         try:
-            tokens = [arg.strip("'\"") for arg in shlex.split(command, posix=False)]
+            # Group quoted spans even when they start after "=". Preserve
+            # Windows path separators and literal "#" inside arguments.
+            lexer = shlex.shlex(command, posix=True)
+            lexer.whitespace_split = True
+            lexer.commenters = lexer.escape = ""
+            tokens = list(lexer)
             flags = {arg.lower().split("=", 1)[0] for arg in tokens if arg.startswith("-")}
         except ValueError:
             errors.append(f"{name}: native execution {index} has malformed quoting")

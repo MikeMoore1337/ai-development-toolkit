@@ -581,6 +581,61 @@ class TestToolkitMCP(unittest.TestCase):
             self.assertNotIn('concept-seed', ' '.join(self.tk.prepare_task(task)['instructions']))
             self.assertNotIn('concept-seed', ' '.join(self.tk.prepare_stage(task, 'Review')['instructions']))
 
+    def test_audit_leaves_interface_unchanged_even_after_approval(self):
+        for task in ('Audit the UI; leave the interface unchanged',
+                     'Review the UI and keep it untouched', 'Leave the UI as is; audit the UI',
+                     'Audit the interface; leave it unchanged',
+                     'Проведи аудит интерфейса и оставь его неизменным',
+                     'Оставь всё как есть; оцени интерфейс'):
+            with self.subTest(task=task):
+                self.assertEqual(self.tk.prepare_task(task)['visual_phase'], 'audit-only')
+                stage = self.tk.prepare_stage(task, 'Implement backend API',
+                                              requested_skills=['api-design'], visual_approved=True)
+                self.assertEqual(stage['visual_gate'], 'APPROVAL_REQUIRED')
+                self.assertEqual(stage['loaded_skills'], [])
+                self.assertEqual(stage['deferred_skills'], ['api-design'])
+        self.assertEqual(self.tk.prepare_task('Review the UI; leave the API unchanged')['visual_phase'],
+                         'audit-proposal')
+
+    def test_mockup_creation_and_qa_are_distinct_actions(self):
+        for task in ('Create interactive HTML mockups and run tests',
+                     'Review UI tests; create interactive HTML mockups',
+                     'Create a mobile app design and test it',
+                     'Build interactive prototypes and write tests',
+                     'Создай интерактивные HTML-макеты и запусти тесты',
+                     'Проверь UI-тесты и подготовь два интерактивных макета',
+                     'Interactive HTML mockups for reservations; run tests'):
+            with self.subTest(task=task):
+                self.assertEqual(self.tk.prepare_task(task)['visual_phase'], 'create-design')
+                stage = self.tk.prepare_stage(task, 'Implement backend API', requested_skills=['api-design'])
+                self.assertEqual(stage['visual_gate'], 'APPROVAL_REQUIRED')
+                self.assertEqual(stage['deferred_skills'], ['api-design'])
+                self.assertEqual(stage['loaded_skills'], [])
+        for task in ('Create tests for interactive HTML mockups', 'Test the UI and interactive HTML mockups',
+                     'Test the interactive prototypes', 'Создай тесты для интерактивных HTML-макетов',
+                     'Протестируй сайт и интерактивные макеты', 'Review UI tests for HTML mockups'):
+            with self.subTest(task=task):
+                self.assertEqual(self.tk.prepare_task(task)['visual_phase'], 'none')
+
+    def test_programming_interface_does_not_hide_visual_clause(self):
+        for task in ('Create a TypeScript interface for the backend',
+                     'Design a Java interface for a backend service',
+                     'Create an interface in TypeScript for backend data',
+                     'Review the backend interface', 'Audit the interface for the backend',
+                     'Создай TypeScript-интерфейс для backend'):
+            with self.subTest(task=task):
+                result = self.tk.prepare_task(task)
+                self.assertEqual((result['primary_profile'], result['visual_phase']), ('backend', 'none'))
+                stage = self.tk.prepare_stage(task, 'Implement backend API', requested_skills=['api-design'])
+                self.assertEqual(stage['visual_gate'], 'NOT_REQUIRED_BY_ROUTER')
+                self.assertEqual([s['name'] for s in stage['loaded_skills']], ['api-design'])
+        for task in ('Create a user interface in TypeScript', 'Create a TypeScript user interface',
+                     'Create a TypeScript interface and build a booking screen',
+                     'Design a TypeScript interface and a user interface',
+                     'Создай TypeScript-интерфейс и нарисуй экран'):
+            with self.subTest(task=task):
+                self.assertEqual(self.tk.prepare_task(task)['visual_phase'], 'create-design')
+
     def test_api_design_review_is_not_visual(self):
         for task in ('Review the design of the API', 'Review the API design',
                      'Проверь дизайн API', 'Audit the design of our backend'):

@@ -74,7 +74,7 @@ CONFLICT_GROUP = frozenset({'make-feature', 'feature-delivery', 'adaptive-delive
 QA_PROFILES = frozenset({'qa-python', 'qa-ui', 'qa-contract', 'qa-ci', 'qa-release', 'qa-security', 'qa-core'})
 API_OBJECT = r'(?:(?:rest(?:ful)?|graphql)[ -]api|api|graphql|grpc)'
 UI_TEST_OBJECT = re.compile(
-    r'\b(?:ui|user interface)[ ‑-](?:tests?|testing|тест(?:ы|а|ов|ам|ами|ах|ирование|ирования)?)\b')
+    r'\b(?:ui|(?:user )?interface)[ ‑-](?:tests?|testing|тест(?:ы|а|ов|ам|ами|ах|ирование|ирования)?)\b')
 CREATION_GUIDANCE = (
     'Only for effective ALL_THREE in create-design, verify applicability and run the authorized '
     'original stages before visual handoff. Record Impeccable concept-seed (context and detect '
@@ -146,12 +146,19 @@ def _visual_text(text: str) -> str:
     """Mask only the technical object, preserving other UI clauses in mixed tasks."""
     # In "review UI tests", the object is the tests. Keep any later design clause.
     text = UI_TEST_OBJECT.sub('tests', text)
+    # A programming language can qualify a type declaration. Preserve an
+    # explicit user interface and any separate request for a screen.
+    language = r'(?:typescript|ts|java|kotlin|golang|go|php|c#)'
+    text = re.sub(rf'\b(?:{language}[- ](?:interface|интерфейс\w*)|'
+                  rf'(?<!user )interface (?:in )?{language}|'
+                  rf'(?<!пользовательский )интерфейс\w* (?:на )?{language})(?!\w)', 'api', text)
     technical = rf'(?:{API_OBJECT}|backend|database|schema|protocol|бэкенд\w*|баз\w* данных)'
     design = r'(?:redesign|design|(?:ре)?дизайн\w*)'
     # Keep a separator so a verb cannot reach across a masked technical noun.
-    text = re.sub(rf'\b(?:(?<!пользовательский )интерфейс\w* (?:для )?{API_OBJECT}|'
-                  rf'{API_OBJECT} (?:interface|интерфейс\w*)|'
-                  rf'(?<!user )interface (?:for |of )?(?:an? |the )?{API_OBJECT})\b', 'api', text)
+    service = rf'(?:{API_OBJECT}|backend|бэкенд\w*)'
+    text = re.sub(rf'\b(?:(?<!пользовательский )интерфейс\w* (?:для )?{service}|'
+                  rf'{service} (?:interface|интерфейс\w*)|'
+                  rf'(?<!user )interface (?:for |of )?(?:an? |the )?{service})\b', 'api', text)
     # Keep a shared imperative in "design a REST API and a user interface".
     text = re.sub(rf'\bdesign (?:the |an? )?{technical} and ', 'design ', text)
     return re.sub(
@@ -185,7 +192,7 @@ def _visual_phase(text: str, excluded: list[str]) -> str:
     """Bounded intent cues for the existing Orchestra, after explicit exclusions."""
     audit = re.search(
         r'\b(?:аудит|оцени|проверь|audit|review)\s+(?:of )?(?:(?:the|existing|current|'
-        r'существующ\w+|текущ\w+)\s+){0,2}(?:интерфейс\w*|дизайн\w*|ui|ux|user interface|interface design|design)\b'
+        r'существующ\w+|текущ\w+)\s+){0,2}(?:интерфейс\w*|дизайн\w*|ui|ux|(?:user )?interface|design)\b'
         r'|\b(?:ui|ux|design)\s+(?:audit|аудит)\b', text)
     if audit:
         # A prohibition removed from positive intent can still restrict an audit.
@@ -193,6 +200,11 @@ def _visual_phase(text: str, excluded: list[str]) -> str:
         if (re.match(r'[ -]only\b', text[audit.end():]) or re.search(
                 r"\b(?:без (?:внесения )?(?:изменений|правок|предложений)|"
                 r"только (?:диагностика|аудит|для чтения)|read[ -]only|"
+                r"(?:leave|keep) (?:(?:the|this|our|current|existing) ){0,2}"
+                r"(?:it|everything|ui|(?:user )?interface|design|layout|site|app|code|files) "
+                r"(?:unchanged|untouched|as[ -]is)|"
+                r"(?:оставь|сохрани) (?:его|ее|все|всё|интерфейс|дизайн|сайт|код) "
+                r"(?:неизменн\w*|как есть)|"
                 r"не (?:меняй|изменяй|правь|редактируй|вноси (?:изменения|изменений|правки|правок))|"
                 r"(?:audit|diagnosis)[ -]only|"
                 r"only (?:audit|review)|no changes|without (?:making )?(?:any )?changes|"
@@ -207,8 +219,6 @@ def _visual_phase(text: str, excluded: list[str]) -> str:
         return 'create-design'
     # A surface name alone can locate a test or a small correction. Desktop
     # may also summarize a creation request as a noun phrase without a verb.
-    if re.search(r'\b(?:test\w*|(?:про)?тест\w*)\b', text):
-        return 'none'
     if (re.search(r'\b(?:согласованн\w*|утвержденн\w*|approved) '
                   r'(?:отступ\w*|padding|margin|spacing)\b', text)
             and re.search(r'\b(?:fix|apply|adjust|correct|update|change|исправь|поправь|'
@@ -216,11 +226,19 @@ def _visual_phase(text: str, excluded: list[str]) -> str:
             and not re.search(r'\b(?:build|create|design|make|создай|создать|разработай|'
                               r'сделай|нарисуй|спроектируй)\b', text)):
         return 'none'
-    if any(match_term(text, term) for term in VISUAL_CREATION_TERMS) or re.search(
-            r'\b(?:дизайн (?:мобильного |веб[- ])приложения|(?:mobile|web) (?:app|application) design|'
-            r'интерактивн\w* (?:html[- ])?(?:макет\w*|прототип\w*)|html[- ]макет\w*|'
-            r'interactive (?:html[- ])?(?:mock-?ups?|prototypes?)|html[- ]mock-?ups?)\b', text):
-        return 'create-design'
+    # Testing qualifies its own object, not a separate design request. Keep
+    # lists like "test the UI and interactive mockups" under one action.
+    clauses = re.split(
+        r'[;.!?]+|(?:,\s*| (?:and|then|и|затем) )(?=(?:create|make|build|design|prepare|run|write|'
+        r'test|review|создай|сделай|построй|подготовь|нарисуй|запусти|напиши|протестируй|проверь)\b)', text)
+    for clause in clauses:
+        if re.search(r'\b(?:test\w*|(?:про)?тест\w*)\b', clause):
+            continue
+        if any(match_term(clause, term) for term in VISUAL_CREATION_TERMS) or re.search(
+                r'\b(?:дизайн (?:мобильного |веб[- ])приложения|(?:mobile|web) (?:app|application) design|'
+                r'интерактивн\w* (?:html[- ])?(?:макет\w*|прототип\w*)|html[- ]макет\w*|'
+                r'interactive (?:html[- ])?(?:mock-?ups?|prototypes?)|html[- ]mock-?ups?)\b', clause):
+            return 'create-design'
     return 'none'
 
 

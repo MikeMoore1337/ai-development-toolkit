@@ -89,11 +89,11 @@ Approval of spacing on an existing page covers that correction only. Creating a 
 
 Creating an interface, a screen or a mobile or web app design starts the visual phase. If the task also asks for a backend, the client defers engineering skills such as `api-design` until visual approval. Reviewing a REST or GraphQL API design, planning a database and testing an interface alone do not request new visuals. The client still resolves `STANDARD` or `ALL_THREE` from the existing preferences.
 
-Reviewing UI tests routes to QA. A separate request to design a screen in the same task still needs approval. An explicit instruction to leave the interface unchanged keeps a visual audit read-only.
+Reviewing UI tests routes to QA. A separate request to design a screen or interactive mockups in the same task still needs approval, regardless of the order of the actions. A TypeScript interface declaration alone has no visual phase. An explicit instruction to leave the interface unchanged keeps a visual audit read-only even when the client reports approval.
 
 For `create-design` under `ALL_THREE`, collect evidence for Impeccable `concept-seed`, a completed Taste `draw.mjs --app` or `draw.mjs --sector`, and UI UX Pro Max `search.py --design-system`. Context loading and detection alone do not satisfy the Impeccable stage. If a required stage is missing, report the blocker before requesting visual approval.
 
-Keep the original action and object when passing a request to MCP. A shortened request for interactive HTML mockups also signals creation. Check the client’s actual arguments if its route differs from the original text. For Taste receipts, the stage must match the script and its arguments. A flag inside a path or brief does not count.
+Keep the original action and object when passing a request to MCP. A shortened request for interactive HTML mockups also signals creation. Check the client’s actual arguments if its route differs from the original text. For Taste receipts, the stage must match the script and its arguments. A flag inside a path or quoted brief does not count, including a value quoted after an equals sign.
 
 Keep help output and Taste previews (`--options`, `--list`, `--show`) separate from completed draws. Page queries with `--photos`, `--site` or `--alternatives` can also exit successfully without creating a direction. Compare the installed distribution with its own immutable source. A generated Codex instruction file can differ from the repository's Claude file. On `SOURCE_DRIFT`, preserve both the installation and its inventory. Verify a separate exact copy and record which entrypoint ran.
 
