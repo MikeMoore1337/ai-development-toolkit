@@ -170,6 +170,9 @@ def _visual_creation(text: str) -> bool:
     """Bind the creation action to a UI object, not a test or a bare app build."""
     ru_action = r'(?:создай|создать|создание|разработай|разработать|сделай|нарисуй|спроектируй)'
     ru_modifiers = r'(?:(?:[а-я-]+(?:ый|ой|ий|ого|его|ую|юю)|и|мне),? ){0,5}'
+    if re.search(rf'\b(?:{ru_action}|подготовь) (?:(?:два|две|три|несколько|\d+) )?'
+                 r'(?:интерактивн\w* (?:html[- ])?|html[- ])(?:макет\w*|прототип\w*)\b', text):
+        return True
     ru_surface = r'(?:(?:веб[- ]?)?(?:приложения|страницы)|сайта|экрана|интерфейса)'
     # One action may govern two objects ("build a REST API and a UI").
     ru_first = rf'(?:(?:{API_OBJECT}|backend|бэкенд) и )?'
@@ -182,7 +185,8 @@ def _visual_creation(text: str) -> bool:
     modifiers = r'(?:(?!(?:and|for|of|to|without|api|backend|test\w*)\b)[a-z-]+ ){0,5}'
     first = rf'(?:(?:an? |the )?(?:{API_OBJECT}|backend) and )?'
     surface = r'(?:app|application|website)'
-    visual = rf'(?:ui|interface|screen|dashboard|(?:web)?page|{surface} design)'
+    mockup = r'(?:interactive (?:html[- ])?|html[- ])(?:mock-?ups?|prototypes?)'
+    visual = rf'(?:ui|interface|screen|dashboard|(?:web)?page|{mockup}|{surface} design)'
     return bool(re.search(
         rf'\b(?:(?:create|build|make|design) {first}{modifiers}{visual}|design {modifiers}{surface})'
         r'\b(?! (?:reader|object|test\w*)\b)', text))
@@ -197,26 +201,34 @@ def _visual_phase(text: str, excluded: list[str]) -> str:
     if audit:
         # A prohibition removed from positive intent can still restrict an audit.
         restrictions = '; '.join([text, *excluded])
+        target = (r'(?:it|anything|everything|ui|(?:user )?interface|design|layout|site|app|'
+                  r'code|files?)')
         if (re.match(r'[ -]only\b', text[audit.end():]) or re.search(
                 r"\b(?:без (?:внесения )?(?:изменений|правок|предложений)|"
                 r"только (?:диагностика|аудит|для чтения)|read[ -]only|"
                 r"(?:leave|keep) (?:(?:the|this|our|current|existing) ){0,2}"
-                r"(?:it|everything|ui|(?:user )?interface|design|layout|site|app|code|files) "
+                rf"{target} "
                 r"(?:unchanged|untouched|as[ -]is)|"
+                r"без изменения (?:интерфейса|дизайна|кода|файлов)|"
                 r"(?:оставь|сохрани) (?:его|ее|все|всё|интерфейс|дизайн|сайт|код) "
                 r"(?:неизменн\w*|как есть)|"
-                r"не (?:меняй|изменяй|правь|редактируй|вноси (?:изменения|изменений|правки|правок))|"
+                r"не (?:меняй|изменяй|меняя|изменяя|правь|редактируй|вноси (?:изменения|изменений|правки|правок))|"
                 r"(?:audit|diagnosis)[ -]only|"
-                r"only (?:audit|review)|no changes|without (?:making )?(?:any )?changes|"
-                r"(?:do not|don['’]t) (?:make (?:any )?changes|change|modify|edit))\b",
+                r"only (?:audit|review)|(?:no|without(?: making)?|(?:do not|don['’]t) make) (?:any )?"
+                r"(?:(?:code|ui|design|visual|file) )?(?:changes?|edits?|modifications?)|"
+                r"without (?:changing|modifying|editing|touching) "
+                rf"(?:(?:the|any|our|this|existing|current|source) ){{0,3}}{target}|"
+                r"(?:do not|don['’]t) (?:change|modify|edit))\b",
                 restrictions, re.I)):
             return 'audit-only'
+    # Keep an independent creation request in either order. The noun in
+    # "review the design" must not double as an imperative to design a page.
+    creation_text = text[:audit.start()] + ' # ' + text[audit.end():] if audit else text
+    if _visual_creation(creation_text):
+        return 'create-design'
     if audit or re.search(r'\b(?:редизайн\w*|redesign|улучши(?:ть)? (?:интерфейс|дизайн)|'
                           r'improve (?:the |this )?(?:ui|dashboard|interface))\b', text):
         return 'audit-proposal'
-    # A new page still needs approval even when its spacing was agreed earlier.
-    if _visual_creation(text):
-        return 'create-design'
     # A surface name alone can locate a test or a small correction. Desktop
     # may also summarize a creation request as a noun phrase without a verb.
     if (re.search(r'\b(?:согласованн\w*|утвержденн\w*|approved) '

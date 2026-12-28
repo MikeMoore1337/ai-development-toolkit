@@ -151,8 +151,31 @@ class DesignOrchestraTests(unittest.TestCase):
                 errors = checker.validate_native_receipt(name, row, "create-design")
                 self.assertIn(f"{name}: required original design stage has no successful native execution", errors)
 
+    def test_native_stage_belongs_to_executed_program(self):
+        cases = (
+            ("design-taste-frontend", "draw-app", "node inspect.mjs draw.mjs --app"),
+            ("design-taste-frontend", "draw-page", 'node other.mjs "/tools/draw.mjs" --sector restaurant'),
+            ("design-taste-frontend", "draw-app", 'node -e "console.log(1)" draw.mjs --app'),
+            ("design-taste-frontend", "draw-app", "node --check draw.mjs --app"),
+            ("design-taste-frontend", "draw-app", "node --import=/tools/draw.mjs --app"),
+            ("design-taste-frontend", "draw-app", "draw.mjs.exe --app"),
+            ("design-taste-frontend", "draw-app", "node draw.mjs --helpful ; echo --app"),
+            ("impeccable", "concept-seed", "impeccable context concept-seed"),
+            ("impeccable", "concept-seed", "other impeccable concept-seed"),
+            ("ui-ux-pro-max", "design-system", "python inspect.py search.py --design-system"),
+            ("ui-ux-pro-max", "design-system", 'python search.py "booking --design-system sample"'),
+        )
+        for name, stage, command in cases:
+            with self.subTest(command=command):
+                record = dict(command=command, stage=stage, exit_code=0, output="sample",
+                              executor="synthetic", tool_result_ref="synthetic-result")
+                errors = checker.validate_native_receipt(name, {"native_execution": [record]}, "create-design")
+                self.assertIn(f"{name}: required original design stage has no successful native execution", errors)
+
     def test_taste_stage_uses_exact_arguments_with_quoted_paths(self):
         for stage, command in (
+            ("draw-app", r'& "C:\Program Files\node.exe" "C:\Taste Folder\draw.mjs" --app'),
+            ("draw-app", 'node --no-warnings ./draw.mjs --app --brief "cafe ; seats & drinks"'),
             ("draw-app", r'node "C:\Taste Folder\draw.mjs" --app --kind builder --out ./demo--site'),
             ("draw-page", 'node "/Taste Folder/draw.mjs" --sector restaurant --brief "app --app preview"'),
         ):

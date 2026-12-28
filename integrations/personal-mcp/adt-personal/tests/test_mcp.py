@@ -581,8 +581,36 @@ class TestToolkitMCP(unittest.TestCase):
             self.assertNotIn('concept-seed', ' '.join(self.tk.prepare_task(task)['instructions']))
             self.assertNotIn('concept-seed', ' '.join(self.tk.prepare_stage(task, 'Review')['instructions']))
 
+    def test_audit_with_separate_creation_keeps_native_stages(self):
+        for task in ('Audit the UI and create a landing page',
+                     'Create a booking screen, then review the UI',
+                     'Проведи аудит интерфейса и создай экран оплаты',
+                     'Review the UI; design a mobile app',
+                     'Review the UI and create interactive HTML mockups',
+                     'Создай два интерактивных макета и проверь интерфейс'):
+            with self.subTest(task=task):
+                prepared = self.tk.prepare_task(task)
+                self.assertEqual((prepared['primary_profile'], prepared['visual_phase']),
+                                 ('ui-orchestra', 'create-design'))
+                stage = self.tk.prepare_stage(task, 'Implement backend API', requested_skills=['api-design'])
+                self.assertEqual(stage['deferred_skills'], ['api-design'])
+                self.assertEqual(stage['loaded_skills'], [])
+                for response in (prepared, stage):
+                    self.assertIn('concept-seed', ' '.join(response['instructions']))
+        for task in ('Audit the UI of the landing page', 'Review the design of the app',
+                     'Review the design system dashboard', 'Проведи аудит интерфейса лендинга',
+                     'Audit the UI; do not create a landing page',
+                     'Review the UI without changing the backend'):
+            with self.subTest(task=task):
+                self.assertEqual(self.tk.prepare_task(task)['visual_phase'], 'audit-proposal')
+
     def test_audit_leaves_interface_unchanged_even_after_approval(self):
         for task in ('Audit the UI; leave the interface unchanged',
+                     'Audit the UI, no code changes', 'Audit the UI without changing anything',
+                     'Review the UI; do not make any code changes', "Audit the UI, don't edit any files",
+                     'Review the UI without modifying any files', 'Audit the UI without editing the interface',
+                     'Проведи аудит интерфейса без изменения кода', 'Проверь интерфейс, ничего не меняя',
+                     'Audit the UI without changing anything; create a landing page',
                      'Review the UI and keep it untouched', 'Leave the UI as is; audit the UI',
                      'Audit the interface; leave it unchanged',
                      'Проведи аудит интерфейса и оставь его неизменным',

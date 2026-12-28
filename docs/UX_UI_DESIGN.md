@@ -91,9 +91,13 @@ Creating an interface, a screen or a mobile or web app design starts the visual 
 
 Reviewing UI tests routes to QA. A separate request to design a screen or interactive mockups in the same task still needs approval, regardless of the order of the actions. A TypeScript interface declaration alone has no visual phase. An explicit instruction to leave the interface unchanged keeps a visual audit read-only even when the client reports approval.
 
+When a UI audit also requests a new page or mockup, use `create-design` and retain the original stages for the selected policy. An explicit restriction such as “no code changes” or “without changing anything” takes priority and keeps the audit in `audit-only`.
+
 For `create-design` under `ALL_THREE`, collect evidence for Impeccable `concept-seed`, a completed Taste `draw.mjs --app` or `draw.mjs --sector`, and UI UX Pro Max `search.py --design-system`. Context loading and detection alone do not satisfy the Impeccable stage. If a required stage is missing, report the blocker before requesting visual approval.
 
 Keep the original action and object when passing a request to MCP. A shortened request for interactive HTML mockups also signals creation. Check the client’s actual arguments if its route differs from the original text. For Taste receipts, the stage must match the script and its arguments. A flag inside a path or quoted brief does not count, including a value quoted after an equals sign.
+
+Record each native execution as a single command with its own exit code and result. Use the actual executable or the interpreter followed by the script. For example, `node inspect.mjs draw.mjs --app` runs the inspector. It cannot establish a completed draw. The structural check accepts direct invocations and common Node and Python launch forms. Verify the referenced host output separately.
 
 Keep help output and Taste previews (`--options`, `--list`, `--show`) separate from completed draws. Page queries with `--photos`, `--site` or `--alternatives` can also exit successfully without creating a direction. Compare the installed distribution with its own immutable source. A generated Codex instruction file can differ from the repository's Claude file. On `SOURCE_DRIFT`, preserve both the installation and its inventory. Verify a separate exact copy and record which entrypoint ran.
 
