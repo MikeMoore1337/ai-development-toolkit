@@ -83,6 +83,24 @@ This is a **source/routing integration**, not installation or a claimed live exe
 
 ## Original design skills - explicit ALL_THREE mode (#449)
 
+Personal MCP 0.1.20 suggests `create-design` for new app interfaces, `audit-proposal` for redesign and `audit-only` for explicit diagnosis without changes. This is a bounded language heuristic. Verify against the actual project and read the Orchestra even when its name was already in the client inventory. The client resolves preferences. MCP does not read personal files or grant approval. A diagnosis-only request remains read-only even with a reported approval flag.
+
+Approval of spacing on an existing page covers that correction only. Creating a page with the same spacing still requires visual approval. An explicit instruction to make no changes keeps a UI audit read-only even in a separate clause. Reviewing the design of an API stays with engineering.
+
+Creating an interface, a screen or a mobile or web app design starts the visual phase. If the task also asks for a backend, the client defers engineering skills such as `api-design` until visual approval. Reviewing a REST or GraphQL API design, planning a database and testing an interface alone do not request new visuals. The client still resolves `STANDARD` or `ALL_THREE` from the existing preferences.
+
+Reviewing UI tests routes to QA. A separate request to design a screen or interactive mockups in the same task still needs approval, regardless of the order of the actions. A TypeScript interface declaration alone has no visual phase. An explicit instruction to leave the interface unchanged keeps a visual audit read-only even when the client reports approval.
+
+When a UI audit also requests a new page or mockup, use `create-design` and retain the original stages for the selected policy. An explicit restriction such as “no code changes” or “without changing anything” takes priority and keeps the audit in `audit-only`.
+
+For `create-design` under `ALL_THREE`, collect evidence for Impeccable `concept-seed`, a completed Taste `draw.mjs --app` or `draw.mjs --sector`, and UI UX Pro Max `search.py --design-system`. Context loading and detection alone do not satisfy the Impeccable stage. If a required stage is missing, report the blocker before requesting visual approval.
+
+Keep the original action and object when passing a request to MCP. A shortened request for interactive HTML mockups also signals creation. Check the client’s actual arguments if its route differs from the original text. For Taste receipts, the stage must match the script and its arguments. A flag inside a path or quoted brief does not count, including a value quoted after an equals sign.
+
+Record each native execution as a single command with its own exit code and result. Use the actual executable or the interpreter followed by the script. For example, `node inspect.mjs draw.mjs --app` runs the inspector. It cannot establish a completed draw. The structural check accepts direct invocations and common Node and Python launch forms. Verify the referenced host output separately.
+
+Keep help output and Taste previews (`--options`, `--list`, `--show`) separate from completed draws. Page queries with `--photos`, `--site` or `--alternatives` can also exit successfully without creating a direction. Compare the installed distribution with its own immutable source. A generated Codex instruction file can differ from the repository's Claude file. On `SOURCE_DRIFT`, preserve both the installation and its inventory. Verify a separate exact copy and record which entrypoint ran.
+
 A standing user choice or an observed private-plugin preference is an existing opt-in: ordinary design requests do not need to repeat tool names. The ChatGPT adapter reads `skills/toolkit-task-router/references/USER_PREFERENCES.json` using the existing preference schema; the public file is empty, while an owner-edited private package may persist `skills.design_originals=ALL_THREE`. Missing local settings do not reset a known personal choice. Explicit project/task overrides and native-controller precedence remain; this preference grants no execution rights.
 
 Before rendering, load each selected original and check its native scope. An explicit exclusion uses `NOT_APPLICABLE_NATIVE_SCOPE` with loaded source, revision, reason and source reference. It does not satisfy the three-invocation approval gate. Image-only tasks use applicable original planning/research stages; engine, full workflow and browser completion remain separately evidenced.
