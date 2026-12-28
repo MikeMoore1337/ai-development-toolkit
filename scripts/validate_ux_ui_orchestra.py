@@ -76,21 +76,31 @@ def validate_native_receipt(name: str, row: dict, mode: str) -> list[str]:
             continue
         command_lower = command.lower()
         try:
-            flags = {arg.strip("'\"").split("=", 1)[0]
-                     for arg in shlex.split(command_lower, posix=False)}
+            tokens = [arg.strip("'\"") for arg in shlex.split(command, posix=False)]
+            flags = {arg.lower().split("=", 1)[0] for arg in tokens if arg.startswith("-")}
         except ValueError:
             errors.append(f"{name}: native execution {index} has malformed quoting")
             continue
+        # A claimed app stage cannot turn a lookup into a completed draw.
         preview = (name == "design-taste-frontend" and stage in {"draw-app", "draw-page"}
-                   and (flags.intersection({"--options", "--list", "--show"})
-                        or (stage == "draw-page"
-                            and flags.intersection({"--photos", "--site", "--alternatives"}))))
+                   and flags.intersection({"--options", "--list", "--show",
+                                           "--photos", "--site", "--alternatives"}))
         if (stage == "help" or command_lower.lstrip().startswith("echo ")
                 or flags.intersection({"--help", "-h"}) or preview):
             errors.append(f"{name}: native execution {index} is a non-executing probe")
             continue
-        if any(stage == kind and all(token.lower() in command_lower for token in (entry, argument))
-               for kind, entry, argument in candidates):
+        if name == "design-taste-frontend":
+            # Match the script basename and its actual arguments. Quoted paths,
+            # output names and brief text may contain flag-like substrings.
+            matches = any(
+                stage == kind and token.replace("\\", "/").rsplit("/", 1)[-1] == entry
+                and argument in tokens[pos + 1:]
+                and (kind != "draw-page" or "--app" not in tokens[pos + 1:])
+                for kind, entry, argument in candidates for pos, token in enumerate(tokens))
+        else:
+            matches = any(stage == kind and all(part in command_lower for part in (entry, argument))
+                          for kind, entry, argument in candidates)
+        if matches:
             if exit_code == 0:
                 successful = True
         elif stage not in {"context", "engine-probe", "draw-options", "inspect-app"}:

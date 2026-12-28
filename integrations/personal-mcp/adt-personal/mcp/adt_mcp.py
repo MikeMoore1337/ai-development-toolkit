@@ -138,8 +138,11 @@ def _visual_text(text: str) -> str:
     technical = rf'(?:{API_OBJECT}|backend|database|schema|protocol|бэкенд\w*|баз\w* данных)'
     design = r'(?:redesign|design|(?:ре)?дизайн\w*)'
     # Keep a separator so a verb cannot reach across a masked technical noun.
-    text = re.sub(rf'\b(?:интерфейс\w* {API_OBJECT}|{API_OBJECT} (?:interface|интерфейс\w*)|'
-                  rf'(?<!user )interface (?:for |of )?(?:the )?{API_OBJECT})\b', 'api', text)
+    text = re.sub(rf'\b(?:(?<!пользовательский )интерфейс\w* (?:для )?{API_OBJECT}|'
+                  rf'{API_OBJECT} (?:interface|интерфейс\w*)|'
+                  rf'(?<!user )interface (?:for |of )?(?:an? |the )?{API_OBJECT})\b', 'api', text)
+    # Keep a shared imperative in "design a REST API and a user interface".
+    text = re.sub(rf'\bdesign (?:the |an? )?{technical} and ', 'design ', text)
     return re.sub(
         rf'\b(?:{design} (?:(?:of|for) )?(?:(?:the|our|an?|this) )?{technical}'
         rf'|{technical} {design})\b', ' # ', text)
@@ -148,11 +151,12 @@ def _visual_text(text: str) -> str:
 def _visual_creation(text: str) -> bool:
     """Bind the creation action to a UI object, not a test or a bare app build."""
     ru_action = r'(?:создай|создать|создание|разработай|разработать|сделай|нарисуй|спроектируй)'
-    ru_modifiers = r'(?:(?:[а-я-]+(?:ый|ой|ий|ого|его)|и|мне),? ){0,5}'
-    ru_surface = r'(?:(?:веб[- ]?)?приложения|сайта|экрана|интерфейса)'
+    ru_modifiers = r'(?:(?:[а-я-]+(?:ый|ой|ий|ого|его|ую|юю)|и|мне),? ){0,5}'
+    ru_surface = r'(?:(?:веб[- ]?)?(?:приложения|страницы)|сайта|экрана|интерфейса)'
     # One action may govern two objects ("build a REST API and a UI").
     ru_first = rf'(?:(?:{API_OBJECT}|backend|бэкенд) и )?'
     if re.search(rf'\b{ru_action} {ru_first}{ru_modifiers}(?:интерфейса?|экрана?|ui|сайт|лендинг|'
+                 rf'(?:веб[- ]?)?страниц[уы]|'
                  rf'дизайна? (?:для )?{ru_modifiers}{ru_surface})\b(?![- ]тест)', text):
         return True
     # E.g. "design a mobile booking app", "create a web app design" and
@@ -160,23 +164,24 @@ def _visual_creation(text: str) -> bool:
     modifiers = r'(?:(?!(?:and|for|of|to|without|api|backend|test\w*)\b)[a-z-]+ ){0,5}'
     first = rf'(?:(?:an? |the )?(?:{API_OBJECT}|backend) and )?'
     surface = r'(?:app|application|website)'
-    visual = rf'(?:ui|interface|screen|dashboard|landing page|{surface} design)'
+    visual = rf'(?:ui|interface|screen|dashboard|(?:web)?page|{surface} design)'
     return bool(re.search(
         rf'\b(?:(?:create|build|make|design) {first}{modifiers}{visual}|design {modifiers}{surface})'
-        r'\b(?! (?:reader|test\w*)\b)', text))
+        r'\b(?! (?:reader|object|test\w*)\b)', text))
 
 
 def _visual_phase(text: str, excluded: list[str]) -> str:
     """Bounded intent cues for the existing Orchestra, after explicit exclusions."""
     audit = re.search(
-        r'\b(?:аудит|оцени|проверь|audit|review)\s+(?:(?:the|existing|current|'
+        r'\b(?:аудит|оцени|проверь|audit|review)\s+(?:of )?(?:(?:the|existing|current|'
         r'существующ\w+|текущ\w+)\s+){0,2}(?:интерфейс\w*|дизайн\w*|ui|ux|user interface|design)\b'
         r'|\b(?:ui|ux|design)\s+(?:audit|аудит)\b', text)
     if audit:
         # A prohibition removed from positive intent can still restrict an audit.
         restrictions = '; '.join([text, *excluded])
         if (re.match(r'[ -]only\b', text[audit.end():]) or re.search(
-                r"\b(?:без (?:изменений|правок|предложений)|только (?:диагностика|аудит)|"
+                r"\b(?:без (?:внесения )?(?:изменений|правок|предложений)|"
+                r"только (?:диагностика|аудит|для чтения)|read[ -]only|"
                 r"не вноси (?:изменения|изменений|правки|правок)|(?:audit|diagnosis)[ -]only|"
                 r"only (?:audit|review)|no changes|without (?:making )?(?:any )?changes|"
                 r"(?:do not|don't) (?:make (?:any )?changes|modify|edit))\b",
@@ -185,7 +190,13 @@ def _visual_phase(text: str, excluded: list[str]) -> str:
     if audit or re.search(r'\b(?:редизайн\w*|redesign|улучши(?:ть)? (?:интерфейс|дизайн)|'
                           r'improve (?:the |this )?(?:ui|dashboard|interface))\b', text):
         return 'audit-proposal'
-    # A surface name alone (e.g. "landing page") may just locate an approved fix.
+    # A new page still needs approval even when its spacing was agreed earlier.
+    if _visual_creation(text):
+        return 'create-design'
+    # A surface name alone can locate a test or a small correction. Desktop
+    # may also summarize a creation request as a noun phrase without a verb.
+    if re.search(r'\b(?:test\w*|(?:про)?тест\w*)\b', text):
+        return 'none'
     if (re.search(r'\b(?:согласованн\w*|утвержденн\w*|approved) '
                   r'(?:отступ\w*|padding|margin|spacing)\b', text)
             and re.search(r'\b(?:fix|apply|adjust|correct|update|change|исправь|поправь|'
@@ -193,11 +204,10 @@ def _visual_phase(text: str, excluded: list[str]) -> str:
             and not re.search(r'\b(?:build|create|design|make|создай|создать|разработай|'
                               r'сделай|нарисуй|спроектируй)\b', text)):
         return 'none'
-    # Explicit creation survives a simultaneous QA request. A surface name
-    # alone can instead be the target of an interface test.
-    if _visual_creation(text) or (
-            not re.search(r'\b(?:test\w*|(?:про)?тест\w*)\b', text)
-            and any(match_term(text, term) for term in VISUAL_CREATION_TERMS)):
+    if any(match_term(text, term) for term in VISUAL_CREATION_TERMS) or re.search(
+            r'\b(?:дизайн (?:мобильного |веб[- ])приложения|(?:mobile|web) (?:app|application) design|'
+            r'интерактивн\w* (?:html[- ])?(?:макет\w*|прототип\w*)|html[- ]макет\w*|'
+            r'interactive (?:html[- ])?(?:mock-?ups?|prototypes?)|html[- ]mock-?ups?)\b', text):
         return 'create-design'
     return 'none'
 

@@ -132,6 +132,15 @@ class DesignOrchestraTests(unittest.TestCase):
             ("design-taste-frontend", "draw-page", "node draw.mjs --sector restaurant --photos list"),
             ("design-taste-frontend", "draw-page", "node draw.mjs --sector restaurant --site aww-pp-neue-montreal"),
             ("design-taste-frontend", "draw-page", "node draw.mjs --sector restaurant --alternatives features"),
+            ("design-taste-frontend", "draw-app", "node draw.mjs --sector restaurant --photos list --out ./booking--app"),
+            ("design-taste-frontend", "draw-app", "node draw.mjs --sector restaurant --out ./booking--app"),
+            ("design-taste-frontend", "draw-app", "node draw.mjs --app --photos list"),
+            ("design-taste-frontend", "draw-app", "node draw.mjs --app --site aww-pp-neue-montreal"),
+            ("design-taste-frontend", "draw-app", "node draw.mjs --app --alternatives features"),
+            ("design-taste-frontend", "draw-page", "node draw.mjs --app --kind builder --out ./x--sector"),
+            ("design-taste-frontend", "draw-page", "node draw.mjs --app --sector restaurant"),
+            ("design-taste-frontend", "draw-app", "node draw.mjs.old --app --kind builder"),
+            ("design-taste-frontend", "draw-app", 'node draw.mjs --brief "booking --app demo"'),
         ):
             with self.subTest(command=command):
                 row = {"native_execution": [{
@@ -141,6 +150,25 @@ class DesignOrchestraTests(unittest.TestCase):
                 }]}
                 errors = checker.validate_native_receipt(name, row, "create-design")
                 self.assertIn(f"{name}: required original design stage has no successful native execution", errors)
+
+    def test_taste_stage_uses_exact_arguments_with_quoted_paths(self):
+        for stage, command in (
+            ("draw-app", r'node "C:\Taste Folder\draw.mjs" --app --kind builder --out ./demo--site'),
+            ("draw-page", 'node "/Taste Folder/draw.mjs" --sector restaurant --brief "app --app preview"'),
+        ):
+            with self.subTest(stage=stage):
+                row = {"native_execution": [{
+                    "stage": stage, "command": command, "exit_code": 0,
+                    "executor": "synthetic", "tool_result_ref": "synthetic-result",
+                    "output": "direction sheet",
+                }]}
+                self.assertEqual([], checker.validate_native_receipt("design-taste-frontend", row, "create-design"))
+                options = dict(row["native_execution"][0], stage="draw-options",
+                               command="node draw.mjs --app --options 3")
+                row["native_execution"].insert(0, options)
+                self.assertEqual([], checker.validate_native_receipt("design-taste-frontend", row, "create-design"))
+                self.assertTrue(checker.validate_native_receipt(
+                    "design-taste-frontend", {"native_execution": [options]}, "create-design"))
 
     def test_all_three_finished_requires_real_review_receipt(self):
         good = self.with_rendered_comparison(self.load_three_directions())

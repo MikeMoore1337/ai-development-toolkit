@@ -405,6 +405,11 @@ class TestToolkitMCP(unittest.TestCase):
             'Сделай дизайн веб-приложения для клуба',
             'Создай дизайн для мобильного приложения',
             'Создание пользовательского интерфейса для кассира',
+            'Дизайн мобильного приложения для бронирования столов',
+            'Дизайн веб-приложения для записи',
+            'Mobile app design for reservations',
+            'Создай пользовательский интерфейс для REST API',
+            'Create a user interface for the REST API',
             'Разработай удобный пользовательский интерфейс',
             'Спроектируй новый экран бронирования',
             'Создание экрана входа в приложение',
@@ -416,6 +421,12 @@ class TestToolkitMCP(unittest.TestCase):
             'Создай интерфейс для бронирования и реализуй REST API',
             'Создай REST API и пользовательский интерфейс',
             'Build a REST API and a user interface for bookings',
+            'Design a REST API and a user interface',
+            'Design a user interface and a REST API',
+            'Design a GraphQL API and a booking screen',
+            'Два интерактивных HTML-макета бронирования столов. Дата, время, гости, доступность.',
+            'Интерактивные макеты экрана записи на телефоне и компьютере',
+            'Two interactive HTML mockups for table reservations',
             'Review the design of the REST API and create a UI for bookings',
         ):
             with self.subTest(task=task):
@@ -447,7 +458,11 @@ class TestToolkitMCP(unittest.TestCase):
             'Создай интерфейс REST API', 'Design an API interface for a mobile app',
             'Спроектируй интерфейс GraphQL API', 'Redesign the REST API',
             'Design an interface for the REST API',
+            'Design an interface for a GraphQL API',
+            'Спроектируй интерфейс для REST API',
             'Create a REST API and tests for the UI',
+            'Design a REST API and a database schema',
+            'Review the design of our GraphQL API and backend',
             'Реализуй REST API и не делай редизайн интерфейса',
             'Не создавай интерфейс; проверь дизайн REST API',
             'Implement the backend API, do not design a screen',
@@ -468,6 +483,12 @@ class TestToolkitMCP(unittest.TestCase):
                      'Create a screen reader test', 'Create a user interface test',
                      'Протестируй новый интерфейс', 'Создай тесты для лендинга',
                      'Create tests for the landing page', 'Test the new landing page',
+                     'Проведи тестирование интерактивных HTML-макетов',
+                     'Проведи тестирование дизайна мобильного приложения',
+                     'Test the mobile app design',
+                     'Test the interactive mockups', 'Create a page object test',
+                     'Fix the approved spacing on an existing page',
+                     'Примени согласованные отступы на существующей странице',
                      'Build a web app with a backend', 'Создай приложение для бронирования',
                      'Fix the approved padding on the booking screen',
                      'Поправь утверждённые отступы на экране бронирования'):
@@ -494,6 +515,10 @@ class TestToolkitMCP(unittest.TestCase):
     def test_spacing_approval_is_not_visual_approval(self):
         for task in ('Create a landing page with approved spacing',
                      'Создай сайт с согласованными отступами',
+                     'Create a new page with approved spacing',
+                     'Создай новую страницу с согласованными отступами',
+                     'Сделай страницу бронирования с утверждёнными отступами',
+                     'Fix the approved spacing and build a new page',
                      'Design a mobile app with approved padding',
                      'Fix the approved spacing and build a new landing page'):
             with self.subTest(task=task):
@@ -507,6 +532,10 @@ class TestToolkitMCP(unittest.TestCase):
 
     def test_read_only_audit_restrictions_survive_exclusions_and_approval(self):
         for task in ('Audit the UI only', 'Audit the UI, do not make changes',
+                     'Read-only UI audit', 'A read only audit of the UI',
+                     'Аудит интерфейса только для чтения',
+                     'Проведи аудит интерфейса без внесения изменений',
+                     'Проведи аудит интерфейса без внесения правок',
                      'Audit the UI; do not make changes', 'Do not make changes; review the design',
                      'Audit the UI without making changes', 'Только аудит интерфейса',
                      'Проведи аудит интерфейса, не вноси изменений'):
