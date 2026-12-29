@@ -480,10 +480,12 @@ def _git_preflight(root: Path, revision: str, tasks: list[dict]) -> list[str]:
 
     def git(*args: str) -> str:
         cmd = ["git", "-c", "core.fsmonitor=false", "-C", str(root), *args]
-        process = subprocess.run(cmd, capture_output=True, text=True, timeout=10, env=env, check=False)
+        process = subprocess.run(cmd, capture_output=True, timeout=10, env=env, check=False)
         if process.returncode:
             raise ValueError("GIT_READ_FAILED")
-        return process.stdout.strip()
+        # A Windows code page can silently turn a registered path into a different name.
+        # Reject undecodable metadata inside the Git-state error boundary below.
+        return process.stdout.decode("utf-8").replace("\r\n", "\n").strip()
 
     try:
         top = Path(git("rev-parse", "--show-toplevel")).resolve()
@@ -494,6 +496,7 @@ def _git_preflight(root: Path, revision: str, tasks: list[dict]) -> list[str]:
         refs = git("show-ref", "--heads")
         if top != root.resolve() or not common:
             return ["GIT_ROOT_MISMATCH"]
+        common_dir = (top / common).resolve()
     except (OSError, ValueError, subprocess.SubprocessError):
         return ["GIT_STATE_UNAVAILABLE"]
     problems: list[str] = []
@@ -525,6 +528,9 @@ def _git_preflight(root: Path, revision: str, tasks: list[dict]) -> list[str]:
                        for record in records if record.get("branch", "").startswith("refs/heads/")}
     active_paths = {_path_key(record["worktree"].replace(chr(92), "/"))
                     for record in records if record.get("worktree")}
+    # With --separate-git-dir, the listing may name the metadata directory
+    # instead of the checkout. Protect both independently of the listing.
+    active_paths.update((_path_key(top.as_posix()), _path_key(common_dir.as_posix())))
     for task in tasks:
         if not isinstance(task, dict):
             continue

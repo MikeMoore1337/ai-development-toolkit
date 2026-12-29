@@ -154,13 +154,46 @@ class ParallelPlanTests(unittest.TestCase):
                     responses = (str(root), ".git", BASE_SHA, "", listing,
                                  f"{BASE_SHA} refs/heads/main")
                     with mock.patch.object(oracle.subprocess, "run", side_effect=[
-                        subprocess.CompletedProcess([], 0, stdout=value) for value in responses
+                        subprocess.CompletedProcess([], 0, stdout=value.encode()) for value in responses
                     ]):
                         errors = oracle.validate_parallel_plan(
                             plan, git_root=parent / "alias" / ".." / "source")
                     self.assertEqual([issue] if issue else [], errors)
             self.assertEqual(b"keep", marker.read_bytes())
             self.assertFalse((root / "new").exists())
+
+    def test_git_output_encoding_and_separate_metadata_layouts(self):
+        with tempfile.TemporaryDirectory() as temp:
+            parent = Path(temp).resolve()
+            root, common = parent / "source", parent / "admin"
+            root.mkdir()
+            common.mkdir()
+            (root / ".git").write_text(f"gitdir: {common.as_posix()}\n", encoding="utf-8")
+            for registered, proposal, expected in (
+                (b"caf\xc3\xa9", "caf\u00e9/child", ["WORKTREE_COLLISION"]),
+                (b"bad\xff", "other", ["GIT_STATE_UNAVAILABLE"]),
+                (b"admin", "source/child", ["WORKTREE_COLLISION"]),
+                (b"source", "admin/child", ["WORKTREE_COLLISION"]),
+                (b"source", "admin-other/child", []),
+            ):
+                with self.subTest(registered=registered, proposal=proposal):
+                    plan = candidate()
+                    plan["tasks"][0]["worktree"] = proposal
+                    listing = (b"worktree " + parent.as_posix().encode() + b"/" + registered
+                               + b"\nHEAD " + BASE_SHA.encode() + b"\ndetached\n")
+                    responses = iter((root.as_posix().encode(), common.as_posix().encode(),
+                                      BASE_SHA.encode(), b"", listing, b""))
+
+                    def respond(cmd, **kwargs):
+                        data = next(responses)
+                        # Model a Windows locale only if the caller relies on implicit decoding.
+                        if kwargs.get("text") or kwargs.get("encoding"):
+                            data = data.decode(kwargs.get("encoding") or "cp1252")
+                        return subprocess.CompletedProcess(cmd, 0, stdout=data)
+
+                    with mock.patch.object(oracle.subprocess, "run", side_effect=respond):
+                        self.assertEqual(expected, oracle.validate_parallel_plan(plan, git_root=root))
+                    self.assertFalse((parent / proposal).exists())
 
     def test_reject_unsafe_paths_windows_aliases_and_traversal(self):
         for path in ("../secrets", "/abs", "C:/users/test", "a\\b", "a//b",
@@ -309,6 +342,18 @@ class SyntheticWorktreeTests(unittest.TestCase):
         self.assertEqual(["WORKTREE_COLLISION"], oracle.validate_parallel_plan(
             nested, git_root=self.repo))
         self.assertFalse((self.parent / "wt-api" / "child").exists())
+
+    def test_separate_git_dir_protects_checkout_and_metadata(self):
+        common = self.parent / "admin"
+        self.git(self.repo, "init", "--separate-git-dir", str(common))
+        for directory in (self.repo, common):
+            proposal = copy.deepcopy(self.plan)
+            proposal["tasks"][0]["worktree"] = directory.name + "/candidate"
+            self.assertIn("WORKTREE_COLLISION", oracle.validate_parallel_plan(
+                proposal, git_root=self.repo))
+            self.assertFalse((directory / "candidate").exists())
+        self.assertEqual([], oracle.validate_parallel_plan(self.plan, git_root=self.repo))
+        self.assertEqual(self.sha, self.git(self.repo, "rev-parse", "HEAD").stdout.strip())
 
     def test_real_git_merge_conflict_in_synthetic_worktrees_only(self):
         a, b = self.parent / "wt-api", self.parent / "wt-ui"
