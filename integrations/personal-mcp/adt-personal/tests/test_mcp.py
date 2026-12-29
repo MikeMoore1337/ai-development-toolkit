@@ -372,6 +372,52 @@ class TestToolkitMCP(unittest.TestCase):
         self.assertEqual([], stage['loaded_skills'])
         self.assertEqual('UNKNOWN_SKILL', stage['load_errors'][0]['error_type'])
 
+    def test_prompt_artifact_limits_guidance_to_the_requested_output(self):
+        for task in ('Дай промпт для Codex', 'Давай промпт для Codex',
+                     'Сгенерируй промпт для редизайна приложения',
+                     'Подготовь, пожалуйста, промпт для автотестов API на pytest',
+                     'Give me a prompt for an app redesign', 'Please generate a prompt for pytest',
+                     'Could you prepare a prompt for Codex?', 'Draft a prompt to review the UI'):
+            with self.subTest(task=task):
+                route = self.tk.route(task)
+                prepared = self.tk.prepare_task(task, existing_skills=[], existing_roles=[])
+                self.assertEqual('prompt-refinement', route['profile'])
+                self.assertEqual('EXPORT_PROMPT', route['routing_decision']['intent_mode'])
+                self.assertEqual(route['routing_decision'], prepared['routing_decision'])
+                self.assertEqual(['prompt-refinement'], route['matched_profiles'])
+                self.assertEqual('none', prepared['visual_phase'])
+                self.assertFalse(prepared['deferred_profiles'])
+                self.assertEqual(['prompt-refinement'], [x['name'] for x in prepared['loaded_skills']])
+                self.assertFalse(prepared['loaded_roles'])
+                stage = self.tk.prepare_stage(task, 'Write pytest tests')
+                self.assertEqual('prompt-refinement', stage['stage_profile'])
+                self.assertEqual(['prompt-refinement'], stage['candidate_skills'])
+                self.assertEqual(['prompt-refinement'], [x['name'] for x in stage['loaded_skills']])
+                blocked = self.tk.prepare_stage(task, 'Build an API', requested_skills=['implementation'])
+                self.assertFalse(blocked['loaded_skills'])
+                self.assertEqual(['implementation'], blocked['excluded_skills'])
+
+    def test_prompt_input_and_prohibition_are_not_export_requests(self):
+        for task in ('Выполни промпт из файла', 'Сделай сайт по этому промпту',
+                     'Не пиши промпт, исправь баг', 'Codex, исправь баг',
+                     'Run the prompt from the file', 'Use this prompt for Codex to build an API',
+                     'Do not write a prompt, fix bug in API', 'Implement a feature using Claude'):
+            with self.subTest(task=task):
+                route = self.tk.route(task)
+                self.assertEqual('FULFILL_REQUEST', route['routing_decision']['intent_mode'])
+                self.assertNotEqual('NO_POSITIVE_INTENT', route['routing_decision']['status'])
+                self.assertNotIn('prompt-refinement', self.tk.prepare_task(task)['selected_skills'])
+        blocked = self.tk.prepare_stage('Не пиши промпт, исправь баг', 'Write a prompt',
+                                        requested_skills=['prompt-refinement'])
+        self.assertFalse(blocked['loaded_skills'])
+        for task in ('Не пиши промпт', 'Не составляй промпт для Codex', 'Do not write a prompt',
+                     'Пожалуйста, не пиши промпт', 'Please do not write a prompt'):
+            with self.subTest(task=task):
+                r = self.tk.prepare_task(task, existing_skills=[])
+                self.assertEqual('NO_POSITIVE_INTENT', r['routing_decision']['status'])
+                self.assertFalse(r['loaded_skills'] + r['loaded_roles'])
+                self.assertFalse(self.tk.prepare_stage(task, 'Implement API')['loaded_skills'])
+
     def test_prompt_and_seo_intent_routing(self):
         cases = (
             ('Сделай хороший промпт для Codex из черновика', 'prompt-refinement'),
@@ -400,6 +446,102 @@ class TestToolkitMCP(unittest.TestCase):
                                         existing_skills=[], existing_roles=[])
         self.assertEqual(exported['primary_profile'], 'prompt-refinement')
         self.assertEqual(exported['loaded_skills'][0]['name'], 'prompt-refinement')
+
+    def test_pr_review_precedes_qa_with_no_implicit_edits_or_duplicate_loads(self):
+        self.manifest['core_skills'].append('code-review')
+        self.manifest['profiles']['general'] += ['implementation', 'code-review']
+        self.manifest['profiles']['codex-feature'].append('implementation')
+        self.manifest['core_roles'].append('reviewer')
+        (self.path / 'MANIFEST.json').write_text(json.dumps(self.manifest), encoding='utf-8')
+        skill = self.path / '.agents/skills/code-review'
+        skill.mkdir()
+        (skill / 'SKILL.md').write_text('Review only', encoding='utf-8')
+        (self.path / '.agents/roles/reviewer.md').write_text('Read only', encoding='utf-8')
+        tk = Toolkit(self.path)
+        for task in ('Проведи ревью PR без правок', 'Проверь этот diff', 'Review the pull request',
+                     'Review PR #57 for a bug fix', 'Review PR patch',
+                     'Review this PR for API issues', 'Code review of the diff'):
+            with self.subTest(task=task):
+                route = tk.route(task)
+                prepared = tk.prepare_task(task, existing_skills=[], existing_roles=[])
+                self.assertEqual('code-review', route['priority_skills'][0])
+                self.assertEqual(['code-review'], prepared['selected_skills'])
+                self.assertEqual('reviewer', prepared['role_to_consult'])
+                self.assertTrue(prepared['review_only'])
+                self.assertIn('read-only', ' '.join(prepared['instructions']).lower())
+                item = prepared['loaded_skills'][0]
+                self.assertEqual('code-review', item['name'])
+                seen = tk.prepare_task(task, existing_skills=['code-review'], existing_roles=['reviewer'])
+                self.assertFalse(seen['loaded_skills'] + seen['loaded_roles'])
+                stage = tk.prepare_stage(task, 'Review', consulted_skills={'code-review':item['sha256']})
+                self.assertEqual(['code-review'], stage['already_consulted'])
+                self.assertNotIn('implementation', stage['candidate_skills'])
+                self.assertFalse(tk.prepare_stage(task, 'Fix code', requested_skills=['implementation'])['loaded_skills'])
+        mixed = tk.prepare_task('Review PR and check pytest tests', existing_skills=[])
+        self.assertEqual(['qa-python'], mixed['secondary_profiles'])
+        self.assertEqual(['code-review', 'api-testing', 'pytest-test-design'],
+                         [x['name'] for x in mixed['loaded_skills']])
+        self.assertEqual(['test-analysis-design'], mixed['remaining_skills_to_consult'])
+        self.assertEqual(1, mixed['context_load_metrics']['deferred_skill_count'])
+        self.assertEqual('reviewer', mixed['role_to_consult'])
+        for task in ('Исправь код в PR', 'Fix the code in this PR', 'Review PR and fix the bug'):
+            fix = tk.prepare_task(task)
+            self.assertFalse(fix['review_only'])
+            self.assertNotEqual('reviewer', fix['role_to_consult'])
+            self.assertIn('implementation', fix['selected_skills'])
+        self.assertEqual('backend', tk.route('Review PR', profile='backend')['profile'])
+        self.assertNotIn('code-review', tk.route('Skip code-review; review PR')['skills'])
+
+    def test_incident_and_accessibility_are_distinct(self):
+        for profile in ('observability-sre', 'accessibility-qa'):
+            self.manifest['profiles'][profile] = ['qa-strategy']
+        (self.path / 'MANIFEST.json').write_text(json.dumps(self.manifest), encoding='utf-8')
+        tk = Toolkit(self.path)
+        for task in ('Разбери недоступность сервиса', 'Найди причину сбоя API', 'Алерт пришёл поздно',
+                     'Сбой сервиса', 'Разбери недоступность API', 'API is unavailable',
+                     'Diagnose the API outage', 'Service unavailable', 'Investigate the delayed alert'):
+            with self.subTest(task=task):
+                route = tk.route(task)
+                self.assertEqual('observability-sre', route['profile'])
+                self.assertNotIn('accessibility-qa', route['matched_profiles'])
+                self.assertEqual(route['profile'], tk.prepare_stage(task, task)['stage_profile'])
+        for task in ('Проверь доступность интерфейса', 'Проверь скринридер', 'Проверь клавиатурную навигацию',
+                     'Check keyboard navigation', 'Test with a screen reader', 'Check WCAG 2.2'):
+            with self.subTest(task=task):
+                self.assertEqual('accessibility-qa', tk.prepare_task(task)['primary_profile'])
+        for word in ('недоступность', 'общедоступность', 'inaccessibility'):
+            self.assertNotEqual('accessibility-qa', tk.route(word)['profile'])
+
+    def test_keyboard_input_method_is_distinct_from_device_mentions(self):
+        self.manifest['profiles']['accessibility-qa'] = ['test-analysis-design']
+        (self.path / 'MANIFEST.json').write_text(json.dumps(self.manifest), encoding='utf-8')
+        tk = Toolkit(self.path)
+        for task in ('Can I move between tabs using only my keyboard?',
+                     'Try dismissing the dialog solely with the keyboard.',
+                     'Select a row using the keyboard alone.',
+                     'Check if the slider works with a keyboard without a mouse.',
+                     'Is the toolbar reachable by keyboard?',
+                     'Можно ли управлять плеером одной клавиатурой?',
+                     'Проверь поиск, задействуя лишь клавиатуру.',
+                     'Для смены языка только используй клавиатуру.',
+                     'Можно использовать только клавиатуру для перехода к заголовку?',
+                     'Проверь выбор строки с клавиатуры.'):
+            with self.subTest(task=task):
+                result = tk.prepare_task(task)
+                self.assertEqual('accessibility-qa', result['primary_profile'])
+                self.assertEqual('SUGGESTIONS_ONLY', result['routing_decision']['status'])
+                self.assertEqual('accessibility-qa', tk.prepare_stage(task, task)['stage_profile'])
+        for task in ('Choose a keyboard for the office', 'Only my keyboard stopped responding',
+                     'Open search with just a keyboard shortcut', 'Test a keyboard layout',
+                     'The package ships with only a keyboard and mouse',
+                     'Комплектуется только клавиатурой и мышью',
+                     'Отключи только клавиатуру', 'Используй клавиатуру и мышь',
+                     'Используй только клавиатуру и мышь из набора',
+                     'Проверь совместимость с клавиатурой', 'Подключена только клавиатура',
+                     'Не используй accessibility-qa. Проверь ввод с клавиатуры.'):
+            with self.subTest(task=task):
+                self.assertNotIn('accessibility-qa', tk.route(task)['matched_profiles'])
+                self.assertNotEqual('accessibility-qa', tk.prepare_stage(task, task)['stage_profile'])
 
     def test_composite_routes(self):
         cases = [
@@ -1321,6 +1463,75 @@ class TestToolkitMCP(unittest.TestCase):
         lines=[json.loads(x) for x in p.stdout.splitlines()]
         self.assertEqual([x['id'] for x in lines],[1,2,3])
         self.assertIn('qa-strategy',lines[2]['result']['content'][0]['text'])
+
+    def test_uncertain_setup_never_elevates_fallback_to_required_work(self):
+        before = {p: p.read_bytes() for p in self.path.rglob('*') if p.is_file()}
+        for task, status in (('Есть вопрос', 'INSUFFICIENT_EVIDENCE'),
+                             ('What do you think?', 'INSUFFICIENT_EVIDENCE'),
+                             ('Не нужен SEO-аудит', 'NO_POSITIVE_INTENT'),
+                             ('Skip seo-audit', 'NO_POSITIVE_INTENT')):
+            for kwargs in ({}, {'existing_skills': [], 'existing_roles': []},
+                           {'existing_skills': ['implementation']},
+                           {'existing_roles': ['orchestrator']},
+                           {'existing_skills': list(self.tk.skills), 'existing_roles': list(self.tk.roles)}):
+                with self.subTest(task=task, kwargs=kwargs):
+                    r = self.tk.prepare_task(task, **kwargs)
+                    self.assertEqual(self.tk.route(task)['routing_decision'], r['routing_decision'])
+                    self.assertEqual(status, r['routing_decision']['status'])
+                    self.assertIsNone(r['routing_decision']['primary_profile'])
+                    self.assertEqual('GUIDANCE_ONLY', r['required_setup']['status'])
+                    self.assertEqual('NONE', r['required_setup']['executor'])
+                    self.assertEqual('NONE', r['required_setup']['manager_action'])
+                    self.assertFalse(r['required_setup']['skills'] + r['missing_skills'])
+                    self.assertFalse(r['loaded_roles'])
+                    self.assertNotIn('Install missing', ' '.join(r['instructions']))
+                    self.assertNotIn('--apply', ' '.join(r['instructions']))
+                    self.assertFalse(r['project_files_changed'] or r['installation_performed'])
+                    if status == 'NO_POSITIVE_INTENT':
+                        self.assertFalse(r['selected_skills'] + r['loaded_skills'])
+        self.assertEqual(before, {p: p.read_bytes() for p in self.path.rglob('*') if p.is_file()})
+
+    def test_setup_opt_out_and_inventory_are_independent_of_role_presence(self):
+        task = 'Write tests with pytest'
+        for roles in (None, [], ['orchestrator']):
+            role_arg = {} if roles is None else {'existing_roles': roles}
+            for skills, status in ((None, 'DISCOVERY_REQUIRED'), ([], 'INSTALL_MISSING'),
+                                   (['api-testing'], 'INSTALL_MISSING'),
+                                   (self.tk.profiles['qa-python'], 'VERIFY_TOOLS')):
+                with self.subTest(roles=roles, skills=skills):
+                    skill_arg = {} if skills is None else {'existing_skills': skills}
+                    result = self.tk.prepare_task(task, **role_arg, **skill_arg)
+                    for key, value in (('existing_roles_status', roles), ('existing_skills_status', skills)):
+                        self.assertEqual('NOT_PROVIDED' if value is None else 'PROVIDED_BY_CLIENT_NOT_VERIFIED',
+                                         result[key])
+                    plan = result['required_setup']
+                    self.assertEqual(status, plan['status'])
+                    self.assertEqual(status == 'INSTALL_MISSING', bool(plan['skills']))
+                    self.assertFalse(set(skills or []) & set(plan['skills']))
+                    if skills is None:
+                        self.assertFalse(result['missing_skills'])
+                    if roles:
+                        self.assertFalse(result['loaded_roles'])
+        for q in ('Не устанавливай ничего, напиши тесты на pytest',
+                  'Напиши тесты на pytest без установки', 'Write pytest tests. Do not install skills',
+                  "Write pytest tests, don't install anything", 'Write pytest tests without installation',
+                  'GUIDANCE_ONLY: pytest', 'Reference only: pytest'):
+            with self.subTest(task=q):
+                r = self.tk.prepare_task(q, existing_skills=[])
+                self.assertEqual('qa-python', r['primary_profile'])
+                self.assertEqual('SUGGESTIONS_ONLY', r['routing_decision']['status'])
+                self.assertEqual('GUIDANCE_ONLY', r['required_setup']['status'])
+                self.assertFalse(r['required_setup']['skills'] + r['missing_skills'])
+                self.assertNotIn('--apply', ' '.join(r['instructions']))
+        explicit = self.tk.prepare_task('Something vague', profile='backend', existing_skills=[])
+        self.assertEqual('EXPLICIT_PROFILE', explicit['routing_decision']['evidence_basis'])
+        self.assertEqual('INSTALL_MISSING', explicit['required_setup']['status'])
+        self.assertEqual('api-design', explicit['required_setup']['skills'][0])
+        denied = self.tk.prepare_task('No installation', profile='backend', existing_skills=[])
+        self.assertEqual('GUIDANCE_ONLY', denied['required_setup']['status'])
+        native = self.tk.prepare_task(task, existing_skills=[], external_controller='native')
+        self.assertEqual('SKIPPED_EXTERNAL_NATIVE', native['required_setup']['status'])
+        self.assertFalse(native['loaded_roles'] + native['loaded_skills'] + native['required_setup']['skills'])
 
     def test_required_setup_is_host_executed_bounded_and_inventory_aware(self):
         unknown = self.tk.prepare_task('Создать REST API', profile='backend')

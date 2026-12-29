@@ -126,6 +126,44 @@ class ToolkitMcpTests(unittest.TestCase):
             self.assertEqual(['declared'], [row['skill'] for row in routed['skills']])
             self.assertEqual(['declared'], routed['routing_decision']['primary_skills'])
 
+    def test_prompt_output_and_execution_use_the_same_decision_as_stages(self):
+        for task, export in (("Давай промпт для автотестов на pytest", True),
+                             ("Generate a prompt to redesign the app", True),
+                             ("Сделай сайт по этому промпту", False),
+                             ("Use this prompt for Codex to build an API", False)):
+            with self.subTest(task=task):
+                r = self._invoke("toolkit_route_task", task=task)["result"]["structuredContent"]
+                s = self._invoke("toolkit_prepare_stage", task=task, stage=task)["result"]["structuredContent"]
+                self.assertEqual("EXPORT_PROMPT" if export else "FULFILL_REQUEST",
+                                 r["routing_decision"]["intent_mode"])
+                self.assertEqual(export, r["profile"] == "prompt-refinement")
+                self.assertEqual(export, s["stage_profile"] == "prompt-refinement")
+                if export:
+                    self.assertEqual(["prompt-refinement"], [x["skill"] for x in r["skills"]])
+                    self.assertEqual(["prompt-refinement"], s["suggested_skills"])
+
+    def test_review_and_outage_priorities_are_shared_with_personal(self):
+        personal = mcp._stage_adapter().Toolkit(ROOT)
+        cases = json.loads((ROOT / "fixtures/skill_routing_holdout.json").read_text(encoding="utf-8"))["cases"]
+        h07 = next(c["query"] for c in cases if c["id"] == "h07")
+        for task, first in ((h07, "observability-sre"), ("API failure", "observability-sre"),
+                            ("Ревью PR", "code-review"), ("Review this diff", "code-review"),
+                            ("Проверь WCAG", "accessibility-testing"), ("Review UI tests", "playwright-testing"),
+                            ("Can users reorder items with only a keyboard?", "accessibility-testing"),
+                            ("Получится ли поменять порядок одной клавиатурой?", "accessibility-testing")):
+            with self.subTest(task=task):
+                route = self._invoke("toolkit_route_task", task=task)["result"]["structuredContent"]
+                stage = self._invoke("toolkit_prepare_stage", task=task, stage=task)["result"]["structuredContent"]
+                self.assertEqual(personal.route(task)["routing_decision"], route["routing_decision"])
+                self.assertEqual(personal.prepare_task(task)["routing_decision"], route["routing_decision"])
+                self.assertEqual(first, route["priority_skills"][0])
+                self.assertEqual(first, stage["loaded_skills"][0]["name"])
+                if first == "code-review":
+                    self.assertEqual(["reviewer"], route["roles"])
+                    self.assertTrue(stage["review_only"])
+                if first == "observability-sre":
+                    self.assertNotIn("accessibility-testing", stage["candidate_skills"])
+
     def test_routing_decision_and_legacy_skill_objects(self):
         personal = mcp._stage_adapter().Toolkit(ROOT)
         pairs = (
@@ -1039,6 +1077,17 @@ class ToolkitMcpTests(unittest.TestCase):
         })
         self.assertEqual(tool["inputSchema"]["properties"]["references"]["maxItems"], 8)
         self.assertIn("CHECK_CI", tool["inputSchema"]["properties"]["next_action"]["enum"])
+
+    def test_setup_policy_matches_ambiguous_prohibited_and_actionable_routes(self):
+        for task, status in (("Есть вопрос", "INSUFFICIENT_EVIDENCE"), ("Skip seo-audit", "NO_POSITIVE_INTENT"),
+                             ("Check API without installing tools", "SUGGESTIONS_ONLY")):
+            with self.subTest(task=task):
+                route = self._invoke("toolkit_route_task", task=task)["result"]["structuredContent"]
+                self.assertEqual(status, route["routing_decision"]["status"])
+                self.assertEqual("GUIDANCE_ONLY", route["required_setup_policy"]["mode"])
+                self.assertEqual("NONE", route["required_setup_policy"]["executor"])
+                self.assertFalse(route["routing_decision"]["installation_performed"])
+        self.assertEqual("INSTALL_MISSING_FOR_CURRENT_TASK", mcp.catalog()["required_setup_policy"]["mode"])
 
     def test_required_setup_policy_and_preview_preserve_existing_skills(self):
         policy = mcp.catalog()["required_setup_policy"]
