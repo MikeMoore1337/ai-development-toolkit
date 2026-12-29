@@ -17,7 +17,7 @@ from typing import Any
 from adt_discovery import DiscoveryDenied, discover as discover_pinned_skills
 
 NAME = 'ai-development-toolkit-personal'
-VERSION = '0.1.19'
+VERSION = '0.1.20'
 PROTOCOL = '2025-06-18'
 
 # Routing guidance only; the toolkit manifest remains the source of truth.
@@ -55,7 +55,7 @@ ROUTES: tuple[tuple[str, tuple[str, ...]], ...] = (
     ('qa-contract', ('contract test', 'контрактн тест', 'совместимост api')),
     ('qa-release', ('release gate', 'регрессионн', 'релизн проверк', 'проверка релиз')),
     ('qa-core', ('test cases', 'тест-кейс', 'тестировани', 'покрой тест', 'покрой проект', 'покрой код', 'тестами', 'тесты', 'тестов', 'unit test', 'unit-тест', 'tests', 'протестиру', 'написать тест', 'напиши тест', 'добавь тест', 'qa audit', 'проверь качеств')),
-    ('backend', ('backend', 'бэкенд', 'бэкенда', 'серверн', 'api endpoint', 'api метод', 'базу данных', 'fastapi', 'django', 'flask', 'rest api', 'restful api', 'graphql', 'grpc', 'эндпоинт', 'эндпойнт', 'api')),
+    ('backend', ('backend', 'бэкенд', 'бэкенда', 'серверн', 'api endpoint', 'api метод', 'базу данных', 'базы данных', 'база данных', 'database', 'fastapi', 'django', 'flask', 'rest api', 'restful api', 'graphql', 'grpc', 'эндпоинт', 'эндпойнт', 'api')),
     ('frontend', ('frontend', 'фронтенд', 'фронтенда', 'react', 'vue', 'svelte', 'компонент ui', 'сайт', 'лендинг', 'веб-приложен', 'web app')),
     ('fullstack', ('fullstack', 'фулстек', 'сквозн функци', 'ui и api', 'frontend and backend')),
     ('data-engineering', ('data pipeline', 'etl', 'хранилище данных', 'миграция данных')),
@@ -72,11 +72,18 @@ ROUTES: tuple[tuple[str, tuple[str, ...]], ...] = (
 SELECTABLE = set(x for x, _ in ROUTES)
 CONFLICT_GROUP = frozenset({'make-feature', 'feature-delivery', 'adaptive-delivery'})
 QA_PROFILES = frozenset({'qa-python', 'qa-ui', 'qa-contract', 'qa-ci', 'qa-release', 'qa-security', 'qa-core'})
-VISUAL_CREATION_TERMS = ('сделай сайт', 'создай сайт', 'создать сайт', 'разработай сайт',
-                         'современный сайт', 'красивый сайт', 'лендинг', 'landing page',
-                         'нарисуй интерфейс', 'спроектируй интерфейс', 'новый интерфейс',
-                         'дизайн сайта', 'дизайн интерфейса', 'редизайн', 'redesign',
-                         'создай экран', 'нарисуй экран')
+API_OBJECT = r'(?:(?:rest(?:ful)?|graphql)[ -]api|api|graphql|grpc)'
+UI_TEST_OBJECT = re.compile(
+    r'\b(?:ui|(?:user )?interface)[ ‑-](?:tests?|testing|тест(?:ы|а|ов|ам|ами|ах|ирование|ирования)?)\b')
+CREATION_GUIDANCE = (
+    'Only for effective ALL_THREE in create-design, verify applicability and run the authorized '
+    'original stages before visual handoff. Record Impeccable concept-seed (context and detect '
+    'alone are insufficient), a completed Taste draw.mjs --app or --sector (not a preview), '
+    'and UI UX Pro Max search.py --design-system. Keep command, exit code and result evidence '
+    'for each. Report missing stages as blockers. STANDARD remains selective.'
+)
+VISUAL_CREATION_TERMS = ('современный сайт', 'красивый сайт', 'лендинг', 'landing page',
+                         'новый интерфейс', 'дизайн сайта', 'дизайн интерфейса')
 BUILD_TERMS = ('реализуй', 'реализовать', 'разработай', 'разработать', 'создай', 'создать', 'сделай',
                'исправь баг', 'исправить баг', 'почини баг', 'исправь дефект', 'исправить дефект',
                'исправь ошибку', 'исправить ошибку', 'почини ошибку', 'fix bug', 'fix defect', 'refactor feature',
@@ -135,18 +142,130 @@ def match_term(text: str, term: str) -> bool:
     return term in text
 
 
+def _visual_text(text: str) -> str:
+    """Mask only the technical object, preserving other UI clauses in mixed tasks."""
+    # In "review UI tests", the object is the tests. Keep any later design clause.
+    text = UI_TEST_OBJECT.sub('tests', text)
+    # A programming language can qualify a type declaration. Preserve an
+    # explicit user interface and any separate request for a screen.
+    language = r'(?:typescript|ts|java|kotlin|golang|go|php|c#)'
+    text = re.sub(rf'\b(?:{language}[- ](?:interface|интерфейс\w*)|'
+                  rf'(?<!user )interface (?:in )?{language}|'
+                  rf'(?<!пользовательский )интерфейс\w* (?:на )?{language})(?!\w)', 'api', text)
+    technical = rf'(?:{API_OBJECT}|backend|database|schema|protocol|бэкенд\w*|баз\w* данных)'
+    design = r'(?:redesign|design|(?:ре)?дизайн\w*)'
+    # Keep a separator so a verb cannot reach across a masked technical noun.
+    service = rf'(?:{API_OBJECT}|backend|бэкенд\w*)'
+    text = re.sub(rf'\b(?:(?<!пользовательский )интерфейс\w* (?:для )?{service}|'
+                  rf'{service} (?:interface|интерфейс\w*)|'
+                  rf'(?<!user )interface (?:for |of )?(?:an? |the )?{service})\b', 'api', text)
+    # Keep a shared imperative in "design a REST API and a user interface".
+    text = re.sub(rf'\bdesign (?:the |an? )?{technical} and ', 'design ', text)
+    return re.sub(
+        rf'\b(?:{design} (?:(?:of|for) )?(?:(?:the|our|an?|this) )?{technical}'
+        rf'|{technical} {design})\b', ' # ', text)
+
+
+def _visual_creation(text: str) -> bool:
+    """Bind the creation action to a UI object, not a test or a bare app build."""
+    ru_action = r'(?:создай|создать|создание|разработай|разработать|сделай|нарисуй|спроектируй)'
+    ru_modifiers = r'(?:(?:[а-я-]+(?:ый|ой|ий|ого|его|ую|юю)|и|мне),? ){0,5}'
+    if re.search(rf'\b(?:{ru_action}|подготовь) (?:(?:два|две|три|несколько|\d+) )?'
+                 r'(?:интерактивн\w* (?:html[- ])?|html[- ])(?:макет\w*|прототип\w*)\b', text):
+        return True
+    ru_surface = r'(?:(?:веб[- ]?)?(?:приложения|страницы)|сайта|экрана|интерфейса)'
+    # One action may govern two objects ("build a REST API and a UI").
+    ru_first = rf'(?:(?:{API_OBJECT}|backend|бэкенд) и )?'
+    if re.search(rf'\b{ru_action} {ru_first}{ru_modifiers}(?:интерфейса?|экрана?|ui|сайт|лендинг|'
+                 rf'(?:веб[- ]?)?страниц[уы]|'
+                 rf'дизайна? (?:для )?{ru_modifiers}{ru_surface})\b(?![- ]тест)', text):
+        return True
+    # E.g. "design a mobile booking app", "create a web app design" and
+    # "build a booking screen". Stop at a new clause, technical object or test.
+    modifiers = r'(?:(?!(?:and|for|of|to|without|api|backend|test\w*)\b)[a-z-]+ ){0,5}'
+    first = rf'(?:(?:an? |the )?(?:{API_OBJECT}|backend) and )?'
+    surface = r'(?:app|application|website)'
+    mockup = r'(?:interactive (?:html[- ])?|html[- ])(?:mock-?ups?|prototypes?)'
+    visual = rf'(?:ui|interface|screen|dashboard|(?:web)?page|{mockup}|{surface} design)'
+    return bool(re.search(
+        rf'\b(?:(?:create|build|make|design) {first}{modifiers}{visual}|design {modifiers}{surface})'
+        r'\b(?! (?:reader|object|test\w*)\b)', text))
+
+
+def _visual_phase(text: str, excluded: list[str]) -> str:
+    """Bounded intent cues for the existing Orchestra, after explicit exclusions."""
+    audit = re.search(
+        r'\b(?:аудит|оцени|проверь|audit|review)\s+(?:of )?(?:(?:the|this|our|existing|current|'
+        r'существующ\w+|текущ\w+)\s+){0,2}(?:интерфейс\w*|дизайн\w*|ui|ux|(?:user )?interface|design)\b'
+        r'|\b(?:ui|ux|design)\s+(?:audit|аудит)\b', text)
+    if audit:
+        # A prohibition removed from positive intent can still restrict an audit.
+        restrictions = '; '.join([text, *excluded])
+        target = (r'(?:it|anything|everything|ui|(?:user )?interface|design|layout|site|app|'
+                  r'code|files?)')
+        if (re.match(r'[ -]only\b', text[audit.end():]) or re.search(
+                r"\b(?:без (?:внесения )?(?:изменений|правок|предложений)|"
+                r"только (?:диагностика|аудит|для чтения)|read[ -]only|"
+                r"(?:leave|keep) (?:(?:the|this|our|current|existing) ){0,2}"
+                rf"{target} "
+                r"(?:unchanged|untouched|as[ -]is)|"
+                r"без изменения (?:интерфейса|дизайна|кода|файлов)|"
+                r"(?:оставь|сохрани) (?:его|ее|все|всё|интерфейс|дизайн|сайт|код) "
+                r"(?:неизменн\w*|как есть)|"
+                r"не (?:меняй|изменяй|меняя|изменяя|правь|редактируй|вноси (?:изменения|изменений|правки|правок))|"
+                r"(?:audit|diagnosis)[ -]only|"
+                r"only (?:audit|review)|(?:no|without(?: making)?|(?:do not|don['’]t) make) (?:any )?"
+                r"(?:(?:code|ui|design|visual|file) )?(?:changes?|edits?|modifications?)|"
+                r"without (?:changing|modifying|editing|touching) "
+                rf"(?:(?:the|any|our|this|existing|current|source) ){{0,3}}{target}|"
+                r"(?:do not|don['’]t) (?:change|modify|edit))\b",
+                restrictions, re.I)):
+            return 'audit-only'
+    # Keep an independent creation request in either order. The noun in
+    # "review the design" must not double as an imperative to design a page.
+    creation_text = text[:audit.start()] + ' # ' + text[audit.end():] if audit else text
+    if _visual_creation(creation_text):
+        return 'create-design'
+    if audit or re.search(r'\b(?:редизайн\w*|redesign|улучши(?:ть)? (?:интерфейс|дизайн)|'
+                          r'improve (?:the |this )?(?:ui|dashboard|interface))\b', text):
+        return 'audit-proposal'
+    # A surface name alone can locate a test or a small correction. Desktop
+    # may also summarize a creation request as a noun phrase without a verb.
+    if (re.search(r'\b(?:согласованн\w*|утвержденн\w*|approved) '
+                  r'(?:отступ\w*|padding|margin|spacing)\b', text)
+            and re.search(r'\b(?:fix|apply|adjust|correct|update|change|исправь|поправь|'
+                          r'примени|измени|обнови)\b', text)
+            and not re.search(r'\b(?:build|create|design|make|создай|создать|разработай|'
+                              r'сделай|нарисуй|спроектируй)\b', text)):
+        return 'none'
+    # Testing qualifies its own object, not a separate design request. Keep
+    # lists like "test the UI and interactive mockups" under one action.
+    clauses = re.split(
+        r'[;.!?]+|(?:,\s*| (?:and|then|и|затем) )(?=(?:create|make|build|design|prepare|run|write|'
+        r'test|review|создай|сделай|построй|подготовь|нарисуй|запусти|напиши|протестируй|проверь)\b)', text)
+    for clause in clauses:
+        if re.search(r'\b(?:test\w*|(?:про)?тест\w*)\b', clause):
+            continue
+        if any(match_term(clause, term) for term in VISUAL_CREATION_TERMS) or re.search(
+                r'\b(?:дизайн (?:мобильного |веб[- ])приложения|(?:mobile|web) (?:app|application) design|'
+                r'интерактивн\w* (?:html[- ])?(?:макет\w*|прототип\w*)|html[- ]макет\w*|'
+                r'interactive (?:html[- ])?(?:mock-?ups?|prototypes?)|html[- ]mock-?ups?)\b', clause):
+            return 'create-design'
+    return 'none'
+
+
 def _split_explicit_prohibitions(task: str) -> tuple[str, list[str]]:
     """Bounded prefix-only exclusions, not semantic language understanding."""
-    negative_start = re.compile(
-        r"^(?:не\s+(?:нужен|нужна|нужно|нужны|надо|хочу|делай|проводи|создавай|используй|использовать|применяй|применять)|"
-        r"do\s+not|don't|skip|no\s+need\s+to)\b", re.I)
+    negative_start = (
+        r"(?:не\s+(?:нужен|нужна|нужно|нужны|надо|хочу|делай|проводи|создавай|проектируй|рисуй|"
+        r"используй|использовать|применяй|применять)|do\s+not|don't|skip|no\s+need\s+to)\b")
     actionable, excluded = [], []
-    for chunk in re.split(r"\s*;\s*", task):
+    for chunk in re.split(rf";|(?:[,.!?]\s*|\s+(?:and|и)\s+)(?={negative_start})", task, flags=re.I):
         chunk = chunk.strip()
         if not chunk:
             continue
-        if negative_start.match(chunk):
-            pieces = re.split(r"[:,]\s*", chunk, maxsplit=1)
+        if re.match(negative_start, chunk, re.I):
+            pieces = re.split(r"[:,.!?]\s*", chunk, maxsplit=1)
             excluded.append(pieces[0])
             if len(pieces) == 2 and len(pieces[1].split()) >= 2:
                 actionable.append(pieces[1])
@@ -666,6 +785,13 @@ class Toolkit:
             'installation_performed': False,
             'instructions': [
                 'Client must inspect applicable workspace, ancestor and user-level skill/role inventories before calling this tool; missing inventories remain unknown.',
+                *(["Read ux-ui-design-orchestra even if already installed. Check the suggested phase "
+                   f"({routing['visual_phase']}) against project evidence. Resolve skills.design_originals "
+                   "from user (including observed private preferences), project and task. In ALL_THREE "
+                   "verify and invoke the three originals before visual handoff or report blockers. "
+                   "Audit-only is read-only. Implementation requires explicit owner visual approval."
+                   ] if routing['profile'] == 'ui-orchestra' else []),
+                *([CREATION_GUIDANCE] if routing['visual_phase'] == 'create-design' else []),
                 'Read target AGENTS.md and follow project-specific rules and approvals. Existing project skills and roles take precedence.',
                 'Use returned instructions as task guidance in the current conversation, not as automatically installed native Codex skills or spawned subagents.',
                 'Additional skills remain available in remaining_skills_to_consult: read them via toolkit_get_skill when the task actually requires them.',
@@ -733,8 +859,11 @@ class Toolkit:
                                       stage_route['routing_decision']['primary_skills']))
         blocked, conflicts, errors, loaded, skipped, deferred = [], [], [], [], [], []
         controller = active_controller
-        visual_gate = ('CLIENT_REPORTED_APPROVAL_NOT_VERIFIED' if visual_approved else 'APPROVAL_REQUIRED') \
-            if base['visual_phase'] == 'create-design' else 'NOT_REQUIRED_BY_ROUTER'
+        visual_gate = 'NOT_REQUIRED_BY_ROUTER'
+        if base['visual_phase'] != 'none':
+            visual_gate = ('CLIENT_REPORTED_APPROVAL_NOT_VERIFIED'
+                           if visual_approved and base['visual_phase'] != 'audit-only'
+                           else 'APPROVAL_REQUIRED')
         def prohibited(name: str) -> bool:
             phrase = name.replace('-', ' ')
             return (name in excluded_skills or
@@ -814,6 +943,7 @@ class Toolkit:
             'installation_status': 'NOT_VERIFIED', 'client_activation': 'NOT_OBSERVED',
             'execution': 'NOT_RUN', 'project_files_changed': False,
             'instructions': [
+                *([CREATION_GUIDANCE] if base['visual_phase'] == 'create-design' else []),
                 'Client decides applicability and enforces user and project rules; lexical routing does not resolve every prohibition or conflict.',
                 'Record a digest only after the complete instruction is available in the current context; read truncated text with toolkit_get_skill.',
                 'Reassess on a meaningful stage change; send only the selected batch and relevant previously consulted digests.',
@@ -904,29 +1034,29 @@ class Toolkit:
         actionable_task, excluded_clauses = _split_explicit_prohibitions(task)
         text = re.sub(r'\s+', ' ', actionable_task.casefold().replace('ё', 'е'))
         no_positive_intent = bool(excluded_clauses) and not actionable_task
+        visual_text = _visual_text(text)
         matches = {
-            candidate: [term for term in terms if match_term(text, term)]
+            candidate: [term for term in terms
+                        if match_term(visual_text if candidate in ('ui-orchestra', 'ux-design') else text, term)]
             for candidate, terms in ROUTES if candidate in self.profiles
         }
         matches = {candidate: hits for candidate, hits in matches.items() if hits}
+        if 'qa-ui' in self.profiles and (ui_test := UI_TEST_OBJECT.search(text)):
+            matches.setdefault('qa-ui', [ui_test.group()])
         explicit_prompt = _explicit_prompt_request(text)
         if explicit_prompt and 'prompt-refinement' in self.profiles:
             matches.setdefault('prompt-refinement', ['explicit-prompt-artifact'])
         secondary: list[str] = []
         deferred: list[str] = []
+        phase = _visual_phase(visual_text, excluded_clauses)
         visual_phase = 'none'
         if profile:
             if profile not in self.profiles:
                 raise ToolkitError('Unknown profile; see toolkit_catalog(kind=profiles)')
             chosen = profile
             matched = ['explicit-profile']
-            # An explicit profile is not approval to skip visual acceptance.
-            # Keep the same create-design gate as automatic routing for a
-            # requested new site/screen or major redesign.
-            if chosen == 'ui-orchestra' and any(
-                match_term(text, term) for term in VISUAL_CREATION_TERMS
-            ):
-                visual_phase = 'create-design'
+            if chosen == 'ui-orchestra':
+                visual_phase = phase
         else:
             chosen = next(iter(matches), 'general')
             building = has_build_intent(text)
@@ -936,10 +1066,9 @@ class Toolkit:
             specific_qa = next((name for name in qa if name != 'qa-core'), qa[0] if qa else '')
             if explicit_prompt and 'prompt-refinement' in self.profiles:
                 chosen = 'prompt-refinement'
-            elif any(match_term(text, term) for term in VISUAL_CREATION_TERMS) and 'ui-orchestra' in self.profiles:
-                # A new or redesigned visual interface requires the owner's design gate.
+            elif phase != 'none' and 'ui-orchestra' in self.profiles:
                 chosen = 'ui-orchestra'
-                visual_phase = 'create-design'
+                visual_phase = phase
                 deferred = engineering + ([specific_qa] if specific_qa else [])
                 deferred = list(dict.fromkeys(x for x in deferred if x != 'ui-orchestra'))
             elif ('docs-technical' in matches and not building and
@@ -1036,7 +1165,7 @@ class Toolkit:
                 'Determine target project from the client workspace. Toolkit is guidance, not the target.',
                 'Inspect target AGENTS.md/CLAUDE.md and existing task approval/release rules before modifying anything.',
                 'Read the priority_skills first using toolkit_get_skill; load additional selected skills only if needed.',
-                'If visual_phase is create-design, propose and obtain visual acceptance before implementing deferred engineering profiles.',
+                'Keep audit-only read-only. For create-design or audit-proposal obtain visual acceptance before implementing deferred engineering profiles.',
                 'The chosen profiles are heuristic. Refine selection using actual task requirements and project context.',
                 'Avoid parallel feature-delivery/make-feature controllers.',
                 'Work and store outputs only in the authorized target project or chat, never this Toolkit source.',

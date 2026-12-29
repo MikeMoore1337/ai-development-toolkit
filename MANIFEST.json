@@ -798,6 +798,7 @@
       "ui-ux-pro-max"
     ],
     "native_codex_discovery": "NOT_VERIFIED",
+    "personal_mcp_visual_phases": ["create-design", "audit-proposal", "audit-only"],
     "installation": "HOST_REVIEWED_ON_DEMAND_WITHIN_GRANTED_PERMISSIONS",
     "preference_field": "skills.design_originals"
   },

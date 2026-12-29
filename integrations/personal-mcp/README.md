@@ -1,5 +1,9 @@
 # AI Development Toolkit local Codex MCP for Windows, Linux and macOS
 
+## Personal MCP 0.1.20 - Design Orchestra (#449)
+
+New app interfaces, redesigns and diagnosis-only audits use separate visual phases. The client checks existing design preferences and actual original executions. See [visual handoff](../../docs/UX_UI_DESIGN.md). Updating the source checkout alone does not replace a running adapter.
+
 ## Personal MCP 0.1.19 - Native Learning v2 review (#436)
 Adds `native-learning-review` and explicitly invoked read-only `toolkit_native_learning_review`. Public GitHub GET requires `allow_public_github_get=true`. No background observer, practice promotion, skill installation or model inference. A separate live Codex Desktop activation check remains required after an owner-approved MCP update.
 

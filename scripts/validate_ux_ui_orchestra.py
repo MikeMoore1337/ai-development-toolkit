@@ -5,6 +5,8 @@ from __future__ import annotations
 import argparse
 import json
 from pathlib import Path
+import re
+import shlex
 
 MODES = {"create-design", "audit-proposal", "audit-only", "implement-approved"}
 WORKERS = {"ACTUAL_SUBAGENT", "GENERIC_SUBAGENT", "SEQUENTIAL"}
@@ -44,6 +46,52 @@ NATIVE_STAGE_MARKERS = {
 }
 
 
+def _without_comment(line: str) -> str:
+    """Only an unquoted # starting a word begins a shell comment. Keep C#."""
+    quote = ""
+    for pos, char in enumerate(line):
+        if char in ("'", '"') and quote in ("", char):
+            quote = "" if quote else char
+        elif char == "#" and not quote and (pos == 0 or line[pos - 1].isspace()):
+            return line[:pos]
+    return line
+
+
+def _native_command(tokens: list[str]) -> tuple[str, list[str]]:
+    """Split a single direct invocation or a supported interpreter and script."""
+    if tokens[:1] == ["&"]:  # PowerShell call operator
+        tokens = tokens[1:]
+    if not tokens or any(re.fullmatch(r"[;&|<>]+", token) for token in tokens):
+        return "", []
+    program, *args = tokens
+    basename = program.replace("\\", "/").rsplit("/", 1)[-1]
+    launcher = basename.lower().removesuffix(".exe")
+    if launcher in {"node", "nodejs"}:
+        # Do not skip arbitrary options. --check, --eval and --print can all
+        # exit successfully without running the script in the argument list.
+        if args[:1] == ["--no-warnings"]:
+            args = args[1:]
+        if args[:1] == ["--"]:
+            args = args[1:]
+        if args and not args[0].startswith("-") and args[0].endswith(".mjs"):
+            return args[0].replace("\\", "/").rsplit("/", 1)[-1], args[1:]
+    elif re.fullmatch(r"(?:python|py|\$py)(?:3(?:\.\d+)?)?", launcher):
+        while args:
+            if args[:2] == ["-X", "utf8"]:
+                args = args[2:]
+            elif args[0] in {"-B", "-I", "-u", "-Xutf8"} or re.fullmatch(r"-3(?:\.\d+)?", args[0]):
+                args = args[1:]
+            else:
+                break
+        if args and not args[0].startswith("-") and args[0].endswith(".py"):
+            return args[0].replace("\\", "/").rsplit("/", 1)[-1], args[1:]
+    elif basename.lower() in {"impeccable", "impeccable.exe", "impeccable.cmd", "impeccable.sh", "impeccable.ps1"}:
+        return "impeccable", args
+    elif basename in {"draw.mjs", "inspect.mjs", "search.py"}:
+        return basename, args
+    return "", []
+
+
 def validate_native_receipt(name: str, row: dict, mode: str) -> list[str]:
     """Reject claims that substitute source reads, help, or browser QA for L5.
 
@@ -73,12 +121,38 @@ def validate_native_receipt(name: str, row: dict, mode: str) -> list[str]:
         if not valid:
             errors.append(f"{name}: native execution {index} lacks command, exit code or result")
             continue
+        command = command.strip()
+        if "\n" in command or "\r" in command:
+            errors.append(f"{name}: native execution {index} must be a single command line")
+            continue
+        command = _without_comment(command)
         command_lower = command.lower()
-        if stage == "help" or command_lower.lstrip().startswith("echo "):
+        try:
+            # Group quoted spans even when they start after "=". Preserve
+            # Windows path separators and literal "#" inside arguments.
+            lexer = shlex.shlex(command, posix=True, punctuation_chars=";&|<>")
+            lexer.whitespace_split = True
+            lexer.commenters = lexer.escape = ""
+            tokens = list(lexer)
+            flags = {arg.lower().split("=", 1)[0] for arg in tokens if arg.startswith("-")}
+        except ValueError:
+            errors.append(f"{name}: native execution {index} has malformed quoting")
+            continue
+        # A claimed app stage cannot turn a lookup into a completed draw.
+        preview = (name == "design-taste-frontend" and stage in {"draw-app", "draw-page"}
+                   and flags.intersection({"--options", "--list", "--show",
+                                           "--photos", "--site", "--alternatives"}))
+        if (stage == "help" or command_lower.lstrip().startswith("echo ")
+                or flags.intersection({"--help", "-h"}) or preview):
             errors.append(f"{name}: native execution {index} is a non-executing probe")
             continue
-        if any(stage == kind and all(token.lower() in command_lower for token in (entry, argument))
-               for kind, entry, argument in candidates):
+        program, args = _native_command(tokens)
+        matches = any(
+            stage == kind and program == entry
+            and (args[:1] == [argument] if name == "impeccable" else argument in args)
+            and (kind != "draw-page" or "--app" not in args)
+            for kind, entry, argument in candidates)
+        if matches:
             if exit_code == 0:
                 successful = True
         elif stage not in {"context", "engine-probe", "draw-options", "inspect-app"}:
