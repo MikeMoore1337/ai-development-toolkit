@@ -372,6 +372,52 @@ class TestToolkitMCP(unittest.TestCase):
         self.assertEqual([], stage['loaded_skills'])
         self.assertEqual('UNKNOWN_SKILL', stage['load_errors'][0]['error_type'])
 
+    def test_prompt_artifact_limits_guidance_to_the_requested_output(self):
+        for task in ('Дай промпт для Codex', 'Давай промпт для Codex',
+                     'Сгенерируй промпт для редизайна приложения',
+                     'Подготовь, пожалуйста, промпт для автотестов API на pytest',
+                     'Give me a prompt for an app redesign', 'Please generate a prompt for pytest',
+                     'Could you prepare a prompt for Codex?', 'Draft a prompt to review the UI'):
+            with self.subTest(task=task):
+                route = self.tk.route(task)
+                prepared = self.tk.prepare_task(task, existing_skills=[], existing_roles=[])
+                self.assertEqual('prompt-refinement', route['profile'])
+                self.assertEqual('EXPORT_PROMPT', route['routing_decision']['intent_mode'])
+                self.assertEqual(route['routing_decision'], prepared['routing_decision'])
+                self.assertEqual(['prompt-refinement'], route['matched_profiles'])
+                self.assertEqual('none', prepared['visual_phase'])
+                self.assertFalse(prepared['deferred_profiles'])
+                self.assertEqual(['prompt-refinement'], [x['name'] for x in prepared['loaded_skills']])
+                self.assertFalse(prepared['loaded_roles'])
+                stage = self.tk.prepare_stage(task, 'Write pytest tests')
+                self.assertEqual('prompt-refinement', stage['stage_profile'])
+                self.assertEqual(['prompt-refinement'], stage['candidate_skills'])
+                self.assertEqual(['prompt-refinement'], [x['name'] for x in stage['loaded_skills']])
+                blocked = self.tk.prepare_stage(task, 'Build an API', requested_skills=['implementation'])
+                self.assertFalse(blocked['loaded_skills'])
+                self.assertEqual(['implementation'], blocked['excluded_skills'])
+
+    def test_prompt_input_and_prohibition_are_not_export_requests(self):
+        for task in ('Выполни промпт из файла', 'Сделай сайт по этому промпту',
+                     'Не пиши промпт, исправь баг', 'Codex, исправь баг',
+                     'Run the prompt from the file', 'Use this prompt for Codex to build an API',
+                     'Do not write a prompt, fix bug in API', 'Implement a feature using Claude'):
+            with self.subTest(task=task):
+                route = self.tk.route(task)
+                self.assertEqual('FULFILL_REQUEST', route['routing_decision']['intent_mode'])
+                self.assertNotEqual('NO_POSITIVE_INTENT', route['routing_decision']['status'])
+                self.assertNotIn('prompt-refinement', self.tk.prepare_task(task)['selected_skills'])
+        blocked = self.tk.prepare_stage('Не пиши промпт, исправь баг', 'Write a prompt',
+                                        requested_skills=['prompt-refinement'])
+        self.assertFalse(blocked['loaded_skills'])
+        for task in ('Не пиши промпт', 'Не составляй промпт для Codex', 'Do not write a prompt',
+                     'Пожалуйста, не пиши промпт', 'Please do not write a prompt'):
+            with self.subTest(task=task):
+                r = self.tk.prepare_task(task, existing_skills=[])
+                self.assertEqual('NO_POSITIVE_INTENT', r['routing_decision']['status'])
+                self.assertFalse(r['loaded_skills'] + r['loaded_roles'])
+                self.assertFalse(self.tk.prepare_stage(task, 'Implement API')['loaded_skills'])
+
     def test_prompt_and_seo_intent_routing(self):
         cases = (
             ('Сделай хороший промпт для Codex из черновика', 'prompt-refinement'),

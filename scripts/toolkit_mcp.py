@@ -345,7 +345,7 @@ def _project_route(task: str, route: dict, manifest: dict, declared: dict) -> di
     else:
         rows = _skill_summaries(declared, task)
         matches = _lexical_matches(rows)
-        if route["routing_decision"]["excluded_clauses"]:
+        if route["routing_decision"]["excluded_clauses"] or route["routing_decision"]["intent_mode"] == "EXPORT_PROMPT":
             matches = [row for row in matches if row["skill"] in selected]
         coverage = _assess_skill_coverage(task, matches=matches)
     role_words = set(re.findall(r"[a-z0-9-]+", task.casefold()))

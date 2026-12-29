@@ -805,6 +805,8 @@
   "mcp_routing": {
     "issue": 596,
     "decision_schema_version": 1,
+    "prepare_task_decision": "routing_decision",
+    "export_prompt_profile": "prompt-refinement",
     "adapter": "integrations/personal-mcp/adt-personal/mcp/adt_mcp.py",
     "task_max_chars": 12000,
     "stage_max_chars": 4000,

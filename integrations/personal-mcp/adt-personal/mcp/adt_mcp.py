@@ -27,7 +27,7 @@ QUERY_SCHEMA = {'type': 'string', 'minLength': 1, 'maxLength': COVERAGE_LIMIT, '
 
 # Routing guidance only; the toolkit manifest remains the source of truth.
 ROUTES: tuple[tuple[str, tuple[str, ...]], ...] = (
-    # Only explicit prompt-writing requests use EXPORT_PROMPT; ordinary tasks remain actionable.
+    # Prompt keywords are coverage hints. Only _explicit_prompt_request selects export.
     ('prompt-refinement', ('сделай промпт', 'составь промпт', 'напиши промпт',
                            'улучши промпт', 'адаптируй промпт', 'перепиши промпт',
                            'промпт для', 'хороший промпт', 'формулируй запрос для ии',
@@ -118,21 +118,26 @@ def _explicit_prompt_request(task: str) -> bool:
     text = ' '.join(task.casefold().replace('ё', 'е').split())
     if 'промпт' not in text and 'prompt' not in text:
         return False
-    noun = r'(?:промпт\w*|prompt\w*)'
+    # Politeness markers may separate the action and its direct object.
+    text = re.sub(r',? *\b(?:пожалуйста|please)\b,? *', ' ', text).strip()
+    noun = r'(?:промпт(?:а|ы)?|prompts?)'
+    if re.match(r'^(?:промпт|prompt)(?:\s+(?:для|for)\b|[.!?]?$)', text):
+        return True
     patterns = (
         r'(?<!\w)(?:сделай|создай|составь|напиши|улучши|адаптируй|перепиши|'
-        r'подготовь|сформулируй|составить|написать|улучшить|адаптировать|'
+        r'подготовь|подготовьте|сгенерируй|сгенерируйте|сформулируй|составить|написать|улучшить|адаптировать|'
         r'переписать|помоги составить)\s+'
         r'(?:(?:хороший|нормальный|качественный|детальный|подробный|отличный|'
         r'четкий|понятный|готовый|мой|этот|мне)\s+){0,3}' + noun + r'\b',
         r'(?<!\w)(?:сделай|создай|преврати|составь)\s+из\b.{0,150}\b'
         + noun + r'\b',
-        r'(?<!\w)(?:хочу|нужен|дай|нужна)\s+'
+        r'(?<!\w)(?:хочу|нужен|дай|дайте|давай|давайте|нужна|можно)\s+'
         r'(?:(?:хороший|нормальный|качественный|подробный|готовый|мне)\s+){0,3}'
         + noun + r'\b',
-        r'(?<!\w)(?:make|write|create|rewrite|improve|adapt|draft)\s+'
+        r"(?<!\w)(?:make|write|create|rewrite|improve|adapt|draft|give|generate|prepare|compose|"
+        r"provide|send|suggest|(?:can|could|may) i (?:get|have)|i (?:need|want)|let['’]s (?:get|have))\s+"
         r'(?:(?:me|a|an|the|my|this|good|better|detailed|professional)\s+){0,4}'
-        r'prompt\w*\b',
+        r'prompts?\b',
         r'\bturn\b.{0,120}\binto\s+(?:a\s+)?prompt\b',
     )
     return any(re.search(pattern, text) for pattern in patterns)
@@ -263,7 +268,10 @@ def _split_explicit_prohibitions(task: str) -> tuple[str, list[str]]:
     """Bounded prefix-only exclusions, not semantic language understanding."""
     negative_start = (
         r"(?:не\s+(?:нужен|нужна|нужно|нужны|надо|хочу|делай|проводи|создавай|проектируй|рисуй|"
-        r"используй|использовать|применяй|применять)|do\s+not|don't|skip|no\s+need\s+to)\b")
+        r"пиши|пишите|составляй|составляйте|генерируй|готовь|предлагай|давай|"
+        r"используй|использовать|применяй|применять)|do\s+not|don['’]t|skip|no\s+need\s+to)\b")
+    # A polite prefix does not turn a prohibition into a second request.
+    task = re.sub(rf"^(?:пожалуйста|please),?\s+(?={negative_start})", "", task.strip(), flags=re.I)
     actionable, excluded = [], []
     for chunk in re.split(rf";|(?:[,.!?]\s*|\s+(?:and|и)\s+)(?={negative_start})", task, flags=re.I):
         chunk = chunk.strip()
@@ -288,8 +296,12 @@ def _excluded_names(clauses: list[str], names: set[str]) -> set[str]:
         text = re.sub(r'\b(?:seo|сео)[ -]аудит\b', 'seo-audit', clause.casefold().replace('ё', 'е'))
         # Keep slugs intact: excluding frontend-performance must not exclude frontend.
         words.append(' ' + ' '.join(re.findall(r'[a-zа-я0-9]+(?:-[a-zа-я0-9]+)*', text)) + ' ')
-    return {name for name in names
-            if any(f' {name} ' in w or ' ' + name.replace('-', ' ') + ' ' in w for w in words)}
+    forbidden = {name for name in names
+                 if any(f' {name} ' in w or ' ' + name.replace('-', ' ') + ' ' in w for w in words)}
+    if any(re.search(r'\b(?:пиши(?:те)?|составляй(?:те)?|генерируй|готовь|write|generate|draft|prepare) '
+                     r'(?:(?:a|the|мне) )?(?:промпт|prompt)\b', w) for w in words):
+        forbidden.add('prompt-refinement')
+    return forbidden
 
 
 def has_build_intent(text: str) -> bool:
@@ -744,7 +756,9 @@ class Toolkit:
             role = 'researcher'
         else:
             role = 'implementer'
-        role_candidates = [] if routing['routing_decision']['status'] == 'NO_POSITIVE_INTENT' else [role, 'orchestrator']
+        decision = routing['routing_decision']
+        role_candidates = ([] if decision['status'] == 'NO_POSITIVE_INTENT' or decision['intent_mode'] == 'EXPORT_PROMPT'
+                           else [role, 'orchestrator'])
         role_name = next((r for r in role_candidates if r in self.roles), None)
         loaded_roles = []
         if role_name and role_name not in installed_roles:
@@ -772,6 +786,7 @@ class Toolkit:
             **({'model_advisor': _model_review_hint(task)}
                if proactive_model_advice else {}),
             'primary_profile': routing['profile'],
+            'routing_decision': decision,
             'secondary_profiles': routing['secondary_profiles'],
             'visual_phase': routing['visual_phase'],
             'deferred_profiles': routing['deferred_profiles'],
@@ -823,7 +838,9 @@ class Toolkit:
                 'Honor explicit no-install/reference-only requests and host/project restrictions. If required setup is unavailable, report a concrete BLOCKED reason; MCP itself does not install anything.',
                 'Verify installed files, client discovery and actual invocation separately. Keep project reports and caches outside Toolkit; project-scoped installation follows project approval rules.',
                 'Do not claim success of tool execution or tests that were not performed.',
-                'Default FULFILL_REQUEST: perform the task in the available client; use EXPORT_PROMPT only if the user explicitly asks to write or improve a prompt.',
+                ('EXPORT_PROMPT: return the requested prompt without executing its subject.'
+                 if decision['intent_mode'] == 'EXPORT_PROMPT' else
+                 'FULFILL_REQUEST: follow the actionable request within its permissions.'),
             ],
         }
 
@@ -875,6 +892,11 @@ class Toolkit:
         exclusions = stage_route['routing_decision']['excluded_clauses']
         forbidden = set(excluded_skills) | _excluded_names(exclusions, set(self.skills) | set(requested_skills or []))
         no_intent = any(r['routing_decision']['status'] == 'NO_POSITIVE_INTENT' for r in (base, stage_route))
+        export_only = any(r['routing_decision']['intent_mode'] == 'EXPORT_PROMPT' for r in (base, stage_route))
+        if export_only:
+            # Keep all stage exclusions, even when the stage describes the prompt's subject.
+            stage_route = base if base['routing_decision']['intent_mode'] == 'EXPORT_PROMPT' else stage_route
+            no_intent = no_intent or 'prompt-refinement' in forbidden
         selected = list(dict.fromkeys(requested_skills if requested_skills is not None else
                                       stage_route['routing_decision']['primary_skills']))
         blocked, conflicts, errors, loaded, skipped, deferred = [], [], [], [], [], []
@@ -885,7 +907,7 @@ class Toolkit:
                            if visual_approved and base['visual_phase'] != 'audit-only'
                            else 'APPROVAL_REQUIRED')
         def prohibited(name: str) -> bool:
-            return no_intent or name in forbidden
+            return no_intent or name in forbidden or (export_only and name != 'prompt-refinement')
         budget = max_chars
         for name in selected:
             if prohibited(name):
@@ -1053,7 +1075,7 @@ class Toolkit:
                         'requires_review': True}
         else:
             coverage = self.assess_skill_coverage(task)
-            if route['routing_decision']['excluded_clauses']:
+            if route['routing_decision']['excluded_clauses'] or route['routing_decision']['intent_mode'] == 'EXPORT_PROMPT':
                 coverage['candidates'] = [n for n in coverage['candidates'] if n in route['skills']]
         return {**route, 'skill_coverage': coverage}
 
@@ -1075,17 +1097,19 @@ class Toolkit:
         matches = {
             candidate: [term for term in terms
                         if match_term(visual_text if candidate in ('ui-orchestra', 'ux-design') else text, term)]
-            for candidate, terms in ROUTES if candidate in available
+            for candidate, terms in ROUTES if candidate in available and candidate != 'prompt-refinement'
         }
         matches = {candidate: hits for candidate, hits in matches.items() if hits}
         if 'qa-ui' in available and (ui_test := UI_TEST_OBJECT.search(text)):
             matches.setdefault('qa-ui', [ui_test.group()])
-        explicit_prompt = _explicit_prompt_request(text)
-        if explicit_prompt and 'prompt-refinement' in available:
-            matches.setdefault('prompt-refinement', ['explicit-prompt-artifact'])
+        # The topic of an exported prompt cannot nominate implementation stages.
+        explicit_prompt = (profile == 'prompt-refinement' or
+                           (not profile and 'prompt-refinement' in available and _explicit_prompt_request(text)))
+        if explicit_prompt:
+            matches = {'prompt-refinement': ['explicit-prompt-artifact']}
         secondary: list[str] = []
         deferred: list[str] = []
-        phase = _visual_phase(visual_text, excluded_clauses)
+        phase = 'none' if explicit_prompt else _visual_phase(visual_text, excluded_clauses)
         visual_phase = 'none'
         if profile:
             chosen = profile
@@ -1099,9 +1123,7 @@ class Toolkit:
             qa = [name for name in matches if name in QA_PROFILES]
             # More specific QA takes precedence over generic testing guidance.
             specific_qa = next((name for name in qa if name != 'qa-core'), qa[0] if qa else '')
-            if explicit_prompt and 'prompt-refinement' in available:
-                chosen = 'prompt-refinement'
-            elif phase != 'none' and 'ui-orchestra' in available:
+            if phase != 'none' and 'ui-orchestra' in available:
                 chosen = 'ui-orchestra'
                 visual_phase = phase
                 deferred = engineering + ([specific_qa] if specific_qa else [])

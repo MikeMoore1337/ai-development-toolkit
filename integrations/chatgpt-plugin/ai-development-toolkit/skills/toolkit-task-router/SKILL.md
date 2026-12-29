@@ -59,7 +59,7 @@ When an original design executable is absent despite a working native sandbox, o
 
 Default mode is **FULFILL_REQUEST**: understand even poorly phrased input internally and perform the underlying task with the actually available project context and tools in the same turn. Never make the user copy a polished prompt and submit it again. Ask one clarification only if essential.
 
-Exception: an explicit request **to write, improve or adapt a prompt** selects [toolkit-prompt-refinement](../toolkit-prompt-refinement/SKILL.md) in `EXPORT_PROMPT` mode; return one copy-ready prompt without executing its underlying request. Do not redirect "fix bug", "make website", "audit SEO" into prompt export.
+Exception: an explicit request **to write, improve or adapt a prompt** selects [toolkit-prompt-refinement](../toolkit-prompt-refinement/SKILL.md) in `EXPORT_PROMPT` mode; return one copy-ready prompt without executing its underlying request. Do not redirect "fix bug", "make website", "audit SEO" into prompt export. “Давай промпт для Codex” requests the prompt itself. “Use this prompt to fix the bug” requests execution. A model name alone never selects export.
 
 For "SEO audit", "почему не индексируется" and search visibility, select [toolkit-seo-audit](../toolkit-seo-audit/SKILL.md) and complete the evidence-based audit possible from available sources, labeling inaccessible evidence `NOT_VERIFIED`. No paid SEO API required; a new website still starts at UX/UI Design Orchestra.
 

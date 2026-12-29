@@ -126,6 +126,22 @@ class ToolkitMcpTests(unittest.TestCase):
             self.assertEqual(['declared'], [row['skill'] for row in routed['skills']])
             self.assertEqual(['declared'], routed['routing_decision']['primary_skills'])
 
+    def test_prompt_output_and_execution_use_the_same_decision_as_stages(self):
+        for task, export in (("Давай промпт для автотестов на pytest", True),
+                             ("Generate a prompt to redesign the app", True),
+                             ("Сделай сайт по этому промпту", False),
+                             ("Use this prompt for Codex to build an API", False)):
+            with self.subTest(task=task):
+                r = self._invoke("toolkit_route_task", task=task)["result"]["structuredContent"]
+                s = self._invoke("toolkit_prepare_stage", task=task, stage=task)["result"]["structuredContent"]
+                self.assertEqual("EXPORT_PROMPT" if export else "FULFILL_REQUEST",
+                                 r["routing_decision"]["intent_mode"])
+                self.assertEqual(export, r["profile"] == "prompt-refinement")
+                self.assertEqual(export, s["stage_profile"] == "prompt-refinement")
+                if export:
+                    self.assertEqual(["prompt-refinement"], [x["skill"] for x in r["skills"]])
+                    self.assertEqual(["prompt-refinement"], s["suggested_skills"])
+
     def test_routing_decision_and_legacy_skill_objects(self):
         personal = mcp._stage_adapter().Toolkit(ROOT)
         pairs = (
