@@ -74,7 +74,7 @@ def _roles() -> dict[str, Path]:
 
 @lru_cache(maxsize=1)
 def _stage_adapter():
-    """Share the Personal MCP stage contract instead of another router."""
+    """Share the standalone Personal MCP router and stage contract."""
     folder = ROOT / "integrations" / "personal-mcp" / "adt-personal" / "mcp"
     path = folder / "adt_mcp.py"
     _ensure_no_symlink_chain(path)
@@ -93,6 +93,7 @@ def _stage_adapter():
 
 def _tool_defs() -> list[dict]:
     string = lambda description: {"type": "string", "description": description}
+    adapter = _stage_adapter()
     return [
         {"name": "toolkit_catalog", "description": "List local Toolkit skills/profiles and version. Read only.",
          "inputSchema": {"type": "object", "properties": {}, "additionalProperties": False},
@@ -121,12 +122,12 @@ def _tool_defs() -> list[dict]:
          "annotations": {"readOnlyHint": True}},
         {"name": "toolkit_search_skills",
          "description": "Find potentially relevant skills by words in names and summaries. Results are suggestions, not proof of activation.",
-         "inputSchema": {"type": "object", "properties": {"query": string("Task or skill keywords")},
+         "inputSchema": {"type": "object", "properties": {"query": {**adapter.QUERY_SCHEMA, "description": "Task or skill keywords"}},
                          "required": ["query"], "additionalProperties": False},
          "annotations": {"readOnlyHint": True}},
         {"name": "toolkit_assess_skill_coverage",
          "description": "Check if a task exactly names a local skill, has ambiguous lexical matches, or lacks lexical matches. Advisory only; no external search or install.",
-         "inputSchema": {"type": "object", "properties": {"query": string("Task or exact skill slug")},
+         "inputSchema": {"type": "object", "properties": {"query": {**adapter.QUERY_SCHEMA, "description": "Task or exact skill slug"}},
                          "required": ["query"], "additionalProperties": False},
          "annotations": {"readOnlyHint": True}},
         {"name": "toolkit_read_skill", "description": "Read a declared local SKILL.md or a reference inside that skill.",
@@ -168,11 +169,11 @@ def _tool_defs() -> list[dict]:
          "annotations": {"readOnlyHint": True}},
         {"name": "toolkit_route_task", "description": "Return an advisory profile and matching skill suggestions for a task.",
          "inputSchema": {"type": "object", "properties": {
-             "task": string("Task description"),
+             "task": {**adapter.TASK_SCHEMA, "description": "Task description"},
              "external_controller": string("Explicitly selected original external controller; do not add Toolkit guidance")},
                          "required": ["task"], "additionalProperties": False},
          "annotations": {"readOnlyHint": True}},
-        *[tool for tool in _stage_adapter().TOOLS if tool['name'] in
+        *[tool for tool in adapter.TOOLS if tool['name'] in
           ('toolkit_prepare_stage', 'toolkit_get_skill', 'toolkit_get_reference')],
         {"name": "toolkit_preview_install",
          "description": "Preview Skill Manager changes for an already existing project. Does NOT install or modify files.",
@@ -307,37 +308,11 @@ def _layout(value: object) -> str:
     return value
 
 
-def _explicit_prompt_request(task: str) -> bool:
-    """Recognize a requested prompt artifact, not an instruction to execute one."""
-    text = ' '.join(task.casefold().replace('ё', 'е').split())
-    if 'промпт' not in text and 'prompt' not in text:
-        return False
-    noun = r'(?:промпт\w*|prompt\w*)'
-    patterns = (
-        r'(?<!\w)(?:сделай|создай|составь|напиши|улучши|адаптируй|перепиши|'
-        r'подготовь|сформулируй|составить|написать|улучшить|адаптировать|'
-        r'переписать|помоги составить)\s+'
-        r'(?:(?:хороший|нормальный|качественный|детальный|подробный|отличный|'
-        r'четкий|понятный|готовый|мой|этот|мне)\s+){0,3}' + noun + r'\b',
-        r'(?<!\w)(?:сделай|создай|преврати|составь)\s+из\b.{0,150}\b'
-        + noun + r'\b',
-        r'(?<!\w)(?:хочу|нужен|дай|нужна)\s+'
-        r'(?:(?:хороший|нормальный|качественный|подробный|готовый|мне)\s+){0,3}'
-        + noun + r'\b',
-        r'(?<!\w)(?:make|write|create|rewrite|improve|adapt|draft)\s+'
-        r'(?:(?:me|a|an|the|my|this|good|better|detailed|professional)\s+){0,4}'
-        r'prompt\w*\b',
-        r'\bturn\b.{0,120}\binto\s+(?:a\s+)?prompt\b',
-    )
-    return any(re.search(pattern, text) for pattern in patterns)
-
-
-def _search(query: str) -> list[dict]:
-    if not isinstance(query, str) or not query.strip() or len(query) > 500:
-        raise ValueError("query must be 1-500 characters")
+def _skill_summaries(sources: dict, query: str = "") -> dict[str, dict]:
+    """Describe declared skills. A lexical score is metadata, never a routing vote."""
     words = set(re.findall(r"[\w-]{3,}", query.casefold()))
-    results = []
-    for name, path in _sources().items():
+    rows = {}
+    for name, path in sources.items():
         if path.is_symlink() or not path.resolve().is_relative_to(ROOT.resolve()):
             continue
         doc = path / "SKILL.md"
@@ -346,10 +321,40 @@ def _search(query: str) -> list[dict]:
         summary = doc.read_text(encoding="utf-8")[:1800]
         hay = (name + " " + summary).casefold()
         score = sum((4 if word in name else 1) for word in words if word in hay)
-        if score:
-            results.append({"skill": name, "score": score,
-                            "description": " ".join(summary.split())[:260]})
-    return sorted(results, key=lambda x: (-x["score"], x["skill"]))[:MAX_SEARCH]
+        rows[name] = {"skill": name, "score": score, "description": " ".join(summary.split())[:260]}
+    return rows
+
+
+def _lexical_matches(rows: dict[str, dict]) -> list[dict]:
+    return sorted((row for row in rows.values() if row["score"]),
+                  key=lambda row: (-row["score"], row["skill"]))[:MAX_SEARCH]
+
+
+def _search(query: str) -> list[dict]:
+    if not isinstance(query, str) or not query.strip() or len(query) > 500:
+        raise ValueError("query must be 1-500 characters")
+    return _lexical_matches(_skill_summaries(_sources(), query))
+
+
+def _project_route(task: str, route: dict, manifest: dict, declared: dict) -> dict:
+    """Preserve Project response types without re-selecting or ranking routed skills."""
+    selected = route["skills"]
+    coverage = route["skill_coverage"]
+    if coverage["coverage"] == "NOT_EVALUATED":
+        rows = _skill_summaries({name: declared[name] for name in selected})
+    else:
+        rows = _skill_summaries(declared, task)
+        matches = _lexical_matches(rows)
+        if route["routing_decision"]["excluded_clauses"]:
+            matches = [row for row in matches if row["skill"] in selected]
+        coverage = _assess_skill_coverage(task, matches=matches)
+    role_words = set(re.findall(r"[a-z0-9-]+", task.casefold()))
+    roles = [name for name in sorted(_roles())
+             if any(word in name for word in role_words if len(word) >= 4)]
+    return {**route, "skills": [rows[name] for name in selected],
+            "roles": roles[:5] if route["routing_decision"]["status"] != "NO_POSITIVE_INTENT" else [],
+            "required_setup_policy": manifest.get("required_setup_policy", {}),
+            "skill_coverage": coverage, "status": "ADVISORY_ONLY", "requires_review": True}
 
 
 def _assess_skill_coverage(query: str, matches: list[dict] | None = None) -> dict:
@@ -497,7 +502,7 @@ def _observe_project(repo: Path, client: object) -> dict:
 def invoke(tool: str, args: dict) -> dict:
     if not isinstance(args, dict):
         raise ValueError("Tool arguments must be an object")
-    if tool in ("toolkit_prepare_stage", "toolkit_get_skill", "toolkit_get_reference"):
+    if tool in ("toolkit_route_task", "toolkit_prepare_stage", "toolkit_get_skill", "toolkit_get_reference"):
         if tool == "toolkit_get_reference" and (not isinstance(args.get("path"), str)
                                                   or not args["path"].startswith("references/")):
             raise ValueError("Only skill references/ are readable")
@@ -507,6 +512,13 @@ def invoke(tool: str, args: dict) -> dict:
             declared = _sources()
             toolkit.skills = {name: path for name, path in toolkit.skills.items()
                               if name in declared and toolkit.source / path == declared[name] / "SKILL.md"}
+            if tool == "toolkit_route_task":
+                task = args.get("task")
+                route = toolkit.route(task, external_controller=args.get("external_controller", ""))
+                if route.get("status") == "NATIVE_UPSTREAM_PASSTHROUGH":
+                    return route
+                return _project_route(task, route, toolkit.manifest,
+                                      {name: declared[name] for name in toolkit.skills})
             return adapter.dispatch(toolkit, tool, args)
         except adapter.ToolkitError as exc:
             raise ValueError(str(exc)) from exc
@@ -670,43 +682,8 @@ def invoke(tool: str, args: dict) -> dict:
         _ensure_no_symlink_chain(path)
         return {"role": name, "text": path.read_text(encoding="utf-8"),
                 "status": "ROLE_REFERENCE_NOT_STARTED_AGENT"}
-    if tool in ("toolkit_search_skills", "toolkit_route_task"):
-        if tool == "toolkit_route_task":
-            adapter = _stage_adapter()
-            try:
-                native = adapter._validate_external_controller(args.get("external_controller", ""))
-            except adapter.ToolkitError as exc:
-                raise ValueError(str(exc)) from exc
-            if native:
-                return adapter.Toolkit(ROOT)._native_passthrough(native)
-        query = args.get("query") if tool == "toolkit_search_skills" else args.get("task")
-        matches = _search(query)
-        if tool == "toolkit_search_skills":
-            return {"matches": matches, "status": "SUGGESTED_NOT_ACTIVATED"}
-        profiles = catalog()["profiles"]
-        query_terms = set(re.findall(r"[a-z0-9-]+", query.casefold()))
-        candidates = [profile for profile in profiles
-                      if any(part in query_terms for part in profile.split("-"))]
-        normalized = " ".join(query.casefold().replace("ё", "е").split())
-        if "prompt-refinement" in profiles and _explicit_prompt_request(query):
-            candidates = ["prompt-refinement"]
-        elif ("ui-orchestra" in profiles and
-              re.search(r'\b(?:сделай|создай|разработай|нарисуй)\s+'
-                        r'(?:(?:красивый|современный)\s+)?(?:сайт|лендинг)\b',
-                        normalized)):
-            candidates = ["ui-orchestra"]
-        elif ("seo-audit" in profiles and
-              (re.search(r'(?<!\w)(?:seo|сео)(?!\w)', normalized)
-               or "поисков" in normalized or "не индексируется" in normalized)):
-            candidates = ["seo-audit"]
-        role_words = set(re.findall(r"[a-z0-9-]+", query.casefold()))
-        role_matches = [name for name in sorted(_roles())
-                        if any(word in name for word in role_words if len(word) >= 4)]
-        return {"profile": candidates[0] if candidates else ("general" if "general" in profiles else None),
-                "skills": matches[:5], "roles": role_matches[:5],
-                "required_setup_policy": catalog()["required_setup_policy"],
-                "skill_coverage": _assess_skill_coverage(query, matches=matches),
-                "status": "ADVISORY_ONLY", "requires_review": True}
+    if tool == "toolkit_search_skills":
+        return {"matches": _search(args.get("query")), "status": "SUGGESTED_NOT_ACTIVATED"}
     if tool == "toolkit_read_skill":
         name = _name(args.get("skill"))
         sources = _sources()

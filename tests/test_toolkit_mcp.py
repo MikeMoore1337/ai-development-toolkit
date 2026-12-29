@@ -99,12 +99,13 @@ class ToolkitMcpTests(unittest.TestCase):
 
     def test_shared_reads_keep_project_manifest_and_reference_boundaries(self):
         mcp._stage_adapter()
-        source = self.project / 'toolkit'
+        # Match the resolved project and installer roots when Windows TEMP uses an 8.3 alias.
+        source = self.project.resolve(strict=True) / 'toolkit'
         source.mkdir()
         (source / 'MANIFEST.json').write_text(json.dumps({
             'package':'ai-development-toolkit', 'version':'1.0.0',
             'core_skills':['declared'], 'extension_skills':[], 'core_roles':[],
-            'profiles':{'general':['declared'], 'backend':['declared']}, 'extension_packs':{},
+            'profiles':{'general':['declared'], 'backend':['declared', 'unmanaged']}, 'extension_packs':{},
         }), encoding='utf-8')
         for name in ('declared', 'unmanaged'):
             folder = source / '.agents' / 'skills' / name
@@ -121,6 +122,121 @@ class ToolkitMcpTests(unittest.TestCase):
                                                            'requested_skills':['unmanaged']})
             self.assertEqual(result['loaded_skills'], [])
             self.assertEqual(result['load_errors'][0]['error_type'], 'UNKNOWN_SKILL')
+            routed = mcp.invoke('toolkit_route_task', {'task':'Implement API'})
+            self.assertEqual(['declared'], [row['skill'] for row in routed['skills']])
+            self.assertEqual(['declared'], routed['routing_decision']['primary_skills'])
+
+    def test_routing_decision_and_legacy_skill_objects(self):
+        personal = mcp._stage_adapter().Toolkit(ROOT)
+        pairs = (
+            ("qa-python", "Напиши автотесты API на pytest", "Write API tests with pytest"),
+            ("docs-technical", "Обнови документацию API", "Update the API documentation"),
+            ("ui-orchestra", "Сделай редизайн приложения", "Redesign the app"),
+            ("backend", "Не нужен SEO-аудит: проверь REST API", "Skip SEO audit: check the REST API"),
+            ("qa-python", "Не нужен SEO-аудит. Напиши тесты на pytest.", "Skip SEO audit. Write pytest tests."),
+            ("backend", "Реализуй API и добавь тесты pytest", "Implement an API and add pytest tests"),
+        )
+        for expected, *tasks in pairs:
+            for task in tasks:
+                with self.subTest(task=task):
+                    route = self._invoke("toolkit_route_task", task=task)["result"]["structuredContent"]
+                    other = personal.route(task)
+                    self.assertEqual(expected, route["profile"])
+                    decision = route["routing_decision"]
+                    self.assertEqual(expected, decision["primary_profile"])
+                    self.assertEqual(other["routing_decision"], decision)
+                    self.assertEqual(other["visual_phase"], route["visual_phase"])
+                    self.assertEqual(other["secondary_profiles"], route["secondary_profiles"])
+                    self.assertEqual(other["skills"], [row["skill"] for row in route["skills"]])
+                    self.assertTrue(all(isinstance(row["score"], int) and isinstance(row["description"], str)
+                                        for row in route["skills"]))
+                    self.assertEqual(other["priority_skills"], decision["primary_skills"] + decision["auxiliary_skills"])
+                    self.assertTrue(set(other["priority_skills"]) <= set(other["skills"]))
+                    self.assertEqual("ADVISORY_ONLY", route["status"])
+                    self.assertTrue(route["requires_review"])
+        for task in ("Не нужен SEO-аудит", "Skip seo-audit"):
+            route = self._invoke("toolkit_route_task", task=task)["result"]["structuredContent"]
+            self.assertEqual("NO_POSITIVE_INTENT", route["routing_decision"]["status"])
+            self.assertIsNone(route["routing_decision"]["primary_profile"])
+            self.assertEqual([], route["skills"])
+            self.assertEqual([], route["skill_coverage"]["candidates"])
+
+    def test_routing_original_negative_cases_and_followup(self):
+        personal = mcp._stage_adapter().Toolkit(ROOT)
+        checked = 0
+        for suite in ("stress_20261024", "holdout_342"):
+            fixture = ROOT / "fixtures" / f"skill_routing_{suite}.json"
+            for case in json.loads(fixture.read_text(encoding="utf-8"))["cases"]:
+                if case["kind"] != "negative":
+                    continue
+                checked += 1
+                with self.subTest(case=case["id"]):
+                    task, forbidden = case["query"], set(case["forbidden"])
+                    route = self._invoke("toolkit_route_task", task=task)["result"]["structuredContent"]
+                    other = personal.route(task)
+                    self.assertEqual(other["profile"], route["profile"])
+                    self.assertEqual(other["routing_decision"], route["routing_decision"])
+                    decision = route["routing_decision"]
+                    self.assertTrue(decision["excluded_clauses"])
+                    self.assertNotEqual("NO_POSITIVE_INTENT", decision["status"])
+                    names = [route["profile"], decision["primary_profile"], *decision["primary_skills"],
+                             *decision["auxiliary_skills"], *decision["auxiliary_profiles"]]
+                    names.extend(row["skill"] for row in route["skills"] + route["skill_coverage"]["candidates"])
+                    for result in (route, other):
+                        for key in ("priority_skills", "secondary_profiles", "deferred_profiles"):
+                            names.extend(result[key])
+                    names.extend(other["skills"] + other["skill_coverage"]["candidates"])
+                    prep = personal.prepare_task(task, existing_skills=[])
+                    names.extend([prep["primary_profile"], *prep["secondary_profiles"], *prep["selected_skills"],
+                                  *prep["required_setup"]["skills"], *prep["remaining_skills_to_consult"]])
+                    names.extend(item["name"] for item in prep["loaded_skills"])
+                    args = dict(task=task, stage="Implement backend API and add pytest tests",
+                                requested_skills=case["forbidden"])
+                    project_stage = self._invoke("toolkit_prepare_stage", **args)["result"]["structuredContent"]
+                    for stage in (project_stage, personal.prepare_stage(**args)):
+                        self.assertEqual(forbidden, set(stage["excluded_skills"]))
+                        names.extend([stage["stage_profile"], *stage["candidate_skills"], *stage["suggested_skills"]])
+                        names.extend(item["name"] for item in stage["loaded_skills"])
+                    self.assertFalse(forbidden.intersection(names))
+        self.assertEqual(20, checked)
+
+    def test_routing_task_limits_are_independent_of_short_queries(self):
+        schemas = {t["name"]: t["inputSchema"]["properties"] for t in self._tools()}
+        contract = json.loads((ROOT / "MANIFEST.json").read_text(encoding="utf-8"))["mcp_routing"]
+        for name in ("toolkit_route_task", "toolkit_prepare_stage"):
+            self.assertEqual(contract["task_max_chars"], schemas[name]["task"]["maxLength"])
+        self.assertEqual(contract["stage_max_chars"], schemas["toolkit_prepare_stage"]["stage"]["maxLength"])
+        for size in (499, 500, 501, 6000, 6001, 12000):
+            task = "x" * (size - 7) + " pytest"
+            route = self._invoke("toolkit_route_task", task=task)["result"]["structuredContent"]
+            self.assertEqual("qa-python", route["profile"])
+            self.assertEqual(size > 500, route["skill_coverage"]["coverage"] == "NOT_EVALUATED")
+            stage = self._invoke("toolkit_prepare_stage", task=task, stage="Review API")["result"]
+            self.assertEqual("backend", stage["structuredContent"]["stage_profile"])
+        for task in ("x" * 12001, "", "   ", 1):
+            for name, args in (("toolkit_route_task", {}), ("toolkit_prepare_stage", {"stage": "Test"})):
+                self.assertTrue(self._invoke(name, task=task, **args)["result"]["isError"])
+        for name in ("toolkit_search_skills", "toolkit_assess_skill_coverage"):
+            self.assertEqual(contract["query_max_chars"], schemas[name]["query"]["maxLength"])
+            self.assertIn("structuredContent", self._invoke(name, query="x" * 500)["result"])
+            self.assertTrue(self._invoke(name, query="x" * 501)["result"]["isError"])
+
+    def test_routing_keeps_audit_read_only_and_defers_implementation(self):
+        for task, phase, approved in (("UI audit only", "audit-only", True),
+                                      ("Redesign the app", "audit-proposal", False),
+                                      ("Redesign the app", "audit-proposal", True)):
+            with self.subTest(task=task, approved=approved):
+                route = self._invoke("toolkit_route_task", task=task)["result"]["structuredContent"]
+                self.assertEqual(phase, route["visual_phase"])
+                stage = self._invoke("toolkit_prepare_stage", task=task, stage="Implement API",
+                                     requested_skills=["api-design"], visual_approved=approved)
+                result = stage["result"]["structuredContent"]
+                allowed = approved and phase != "audit-only"
+                self.assertEqual(["api-design"] if allowed else [], [s["name"] for s in result["loaded_skills"]])
+                self.assertEqual("CLIENT_REPORTED_APPROVAL_NOT_VERIFIED" if allowed else "APPROVAL_REQUIRED",
+                                 result["visual_gate"])
+                self.assertFalse(result["project_files_changed"])
+                self.assertEqual("NOT_RUN", result["execution"])
 
     def test_prompt_artifact_and_non_artifact_routing(self):
         cases = (
