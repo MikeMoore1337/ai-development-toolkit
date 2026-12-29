@@ -512,6 +512,32 @@ class TestToolkitMCP(unittest.TestCase):
         for word in ('недоступность', 'общедоступность', 'inaccessibility'):
             self.assertNotEqual('accessibility-qa', tk.route(word)['profile'])
 
+    def test_keyboard_input_method_is_distinct_from_device_mentions(self):
+        self.manifest['profiles']['accessibility-qa'] = ['test-analysis-design']
+        (self.path / 'MANIFEST.json').write_text(json.dumps(self.manifest), encoding='utf-8')
+        tk = Toolkit(self.path)
+        for task in ('Can I move between tabs using only my keyboard?',
+                     'Try dismissing the dialog solely with the keyboard.',
+                     'Select a row using the keyboard alone.',
+                     'Check if the slider works with a keyboard without a mouse.',
+                     'Is the toolbar reachable by keyboard?',
+                     'Можно ли управлять плеером одной клавиатурой?',
+                     'Проверь выбор строки с клавиатуры.'):
+            with self.subTest(task=task):
+                result = tk.prepare_task(task)
+                self.assertEqual('accessibility-qa', result['primary_profile'])
+                self.assertEqual('SUGGESTIONS_ONLY', result['routing_decision']['status'])
+                self.assertEqual('accessibility-qa', tk.prepare_stage(task, task)['stage_profile'])
+        for task in ('Choose a keyboard for the office', 'Only my keyboard stopped responding',
+                     'Open search with just a keyboard shortcut', 'Test a keyboard layout',
+                     'The package ships with only a keyboard and mouse',
+                     'Комплектуется только клавиатурой и мышью',
+                     'Проверь совместимость с клавиатурой', 'Подключена только клавиатура',
+                     'Не используй accessibility-qa. Проверь ввод с клавиатуры.'):
+            with self.subTest(task=task):
+                self.assertNotIn('accessibility-qa', tk.route(task)['matched_profiles'])
+                self.assertNotEqual('accessibility-qa', tk.prepare_stage(task, task)['stage_profile'])
+
     def test_composite_routes(self):
         cases = [
             ('Создать REST API на FastAPI и покрыть его тестами pytest', 'backend', ['qa-python']),

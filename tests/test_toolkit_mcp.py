@@ -148,11 +148,14 @@ class ToolkitMcpTests(unittest.TestCase):
         h07 = next(c["query"] for c in cases if c["id"] == "h07")
         for task, first in ((h07, "observability-sre"), ("API failure", "observability-sre"),
                             ("Ревью PR", "code-review"), ("Review this diff", "code-review"),
-                            ("Проверь WCAG", "accessibility-testing"), ("Review UI tests", "playwright-testing")):
+                            ("Проверь WCAG", "accessibility-testing"), ("Review UI tests", "playwright-testing"),
+                            ("Can users reorder items with only a keyboard?", "accessibility-testing"),
+                            ("Получится ли поменять порядок одной клавиатурой?", "accessibility-testing")):
             with self.subTest(task=task):
                 route = self._invoke("toolkit_route_task", task=task)["result"]["structuredContent"]
                 stage = self._invoke("toolkit_prepare_stage", task=task, stage=task)["result"]["structuredContent"]
                 self.assertEqual(personal.route(task)["routing_decision"], route["routing_decision"])
+                self.assertEqual(personal.prepare_task(task)["routing_decision"], route["routing_decision"])
                 self.assertEqual(first, route["priority_skills"][0])
                 self.assertEqual(first, stage["loaded_skills"][0]["name"])
                 if first == "code-review":

@@ -94,11 +94,21 @@ CODE_CHANGE = re.compile(
     r'\b(?:исправь|поправь|почини|отредактируй|внеси правки|apply fixes|'
     r'(?:fix|edit|modify|patch) (?:the |this |any )?(?:code|bugs?|errors?|issues?|defects?|it|pr|files?))\b')
 REVIEW_GUIDANCE = 'Read-only code review. Report findings and evidence. Do not edit files.'
+# Require a means of interaction. A peripheral, layout or shortcut alone is not an accessibility task.
+KEYBOARD = (r'(?:(?:a|the|my|your|their|our) )?keyboard'
+            r'(?![ -](?:shortcuts?|layouts?|drivers?|settings?|firmware)\b)'
+            r'(?! (?:and|&) (?:(?:a|the) )?mouse\b)')
+INPUT_METHOD = r'(?:using|use|with|via|by)'
+EXCLUSIVE = r'(?:only|just|solely|exclusively|nothing but)'
+NO_MOUSE = r'(?:and )?(?:no|without(?: using)?(?: a| the)?) mouse'
 # Bound Russian stems at the start of a word. Service availability is an operational concern.
 PROFILE_PATTERNS = {
     'accessibility-qa': re.compile(
         r'\b(?:доступност\w*\b(?! (?:сервис|сервер|api|сайт|систем|эндпоинт))|'
-        r'клавиатурн\w+ навигац\w*|(?:с |только |через )клавиатур\w*)'),
+        r'клавиатурн\w+ навигац\w*|с (?:одной )?клавиатуры|через клавиатуру|'
+        r'(?:только|лишь|исключительно|одной(?: лишь)?) клавиатур(?:ой|ою)(?! и мышью\b)|'
+        rf'(?:{EXCLUSIVE} {INPUT_METHOD}|{INPUT_METHOD} {EXCLUSIVE}|by|via) {KEYBOARD}|'
+        rf'{INPUT_METHOD} {KEYBOARD} (?:alone|only|exclusively|solely|{NO_MOUSE}))\b'),
     'observability-sre': re.compile(
         r'\b(?:алерт\w*|(?:недоступ\w*|сбо[йяеию]\w*) (?:в (?:работе )?)?(?:api|сервис\w*|сервер\w*)|'
         r'(?:сервис\w*|api|сервер\w*) (?:упал\w*|не работа\w*|недоступ\w*)|'
