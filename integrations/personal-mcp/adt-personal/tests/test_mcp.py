@@ -447,6 +447,71 @@ class TestToolkitMCP(unittest.TestCase):
         self.assertEqual(exported['primary_profile'], 'prompt-refinement')
         self.assertEqual(exported['loaded_skills'][0]['name'], 'prompt-refinement')
 
+    def test_pr_review_precedes_qa_with_no_implicit_edits_or_duplicate_loads(self):
+        self.manifest['core_skills'].append('code-review')
+        self.manifest['profiles']['general'] += ['implementation', 'code-review']
+        self.manifest['profiles']['codex-feature'].append('implementation')
+        self.manifest['core_roles'].append('reviewer')
+        (self.path / 'MANIFEST.json').write_text(json.dumps(self.manifest), encoding='utf-8')
+        skill = self.path / '.agents/skills/code-review'
+        skill.mkdir()
+        (skill / 'SKILL.md').write_text('Review only', encoding='utf-8')
+        (self.path / '.agents/roles/reviewer.md').write_text('Read only', encoding='utf-8')
+        tk = Toolkit(self.path)
+        for task in ('Проведи ревью PR без правок', 'Проверь этот diff', 'Review the pull request',
+                     'Review PR #57 for a bug fix', 'Review PR patch',
+                     'Review this PR for API issues', 'Code review of the diff'):
+            with self.subTest(task=task):
+                route = tk.route(task)
+                prepared = tk.prepare_task(task, existing_skills=[], existing_roles=[])
+                self.assertEqual('code-review', route['priority_skills'][0])
+                self.assertEqual(['code-review'], prepared['selected_skills'])
+                self.assertEqual('reviewer', prepared['role_to_consult'])
+                self.assertTrue(prepared['review_only'])
+                self.assertIn('read-only', ' '.join(prepared['instructions']).lower())
+                item = prepared['loaded_skills'][0]
+                self.assertEqual('code-review', item['name'])
+                seen = tk.prepare_task(task, existing_skills=['code-review'], existing_roles=['reviewer'])
+                self.assertFalse(seen['loaded_skills'] + seen['loaded_roles'])
+                stage = tk.prepare_stage(task, 'Review', consulted_skills={'code-review':item['sha256']})
+                self.assertEqual(['code-review'], stage['already_consulted'])
+                self.assertNotIn('implementation', stage['candidate_skills'])
+                self.assertFalse(tk.prepare_stage(task, 'Fix code', requested_skills=['implementation'])['loaded_skills'])
+        mixed = tk.prepare_task('Review PR and check pytest tests', existing_skills=[])
+        self.assertEqual(['qa-python'], mixed['secondary_profiles'])
+        self.assertEqual(['code-review', 'api-testing', 'pytest-test-design'],
+                         [x['name'] for x in mixed['loaded_skills']])
+        self.assertEqual(['test-analysis-design'], mixed['remaining_skills_to_consult'])
+        self.assertEqual(1, mixed['context_load_metrics']['deferred_skill_count'])
+        self.assertEqual('reviewer', mixed['role_to_consult'])
+        for task in ('Исправь код в PR', 'Fix the code in this PR', 'Review PR and fix the bug'):
+            fix = tk.prepare_task(task)
+            self.assertFalse(fix['review_only'])
+            self.assertNotEqual('reviewer', fix['role_to_consult'])
+            self.assertIn('implementation', fix['selected_skills'])
+        self.assertEqual('backend', tk.route('Review PR', profile='backend')['profile'])
+        self.assertNotIn('code-review', tk.route('Skip code-review; review PR')['skills'])
+
+    def test_incident_and_accessibility_are_distinct(self):
+        for profile in ('observability-sre', 'accessibility-qa'):
+            self.manifest['profiles'][profile] = ['qa-strategy']
+        (self.path / 'MANIFEST.json').write_text(json.dumps(self.manifest), encoding='utf-8')
+        tk = Toolkit(self.path)
+        for task in ('Разбери недоступность сервиса', 'Найди причину сбоя API', 'Алерт пришёл поздно',
+                     'Сбой сервиса', 'Разбери недоступность API', 'API is unavailable',
+                     'Diagnose the API outage', 'Service unavailable', 'Investigate the delayed alert'):
+            with self.subTest(task=task):
+                route = tk.route(task)
+                self.assertEqual('observability-sre', route['profile'])
+                self.assertNotIn('accessibility-qa', route['matched_profiles'])
+                self.assertEqual(route['profile'], tk.prepare_stage(task, task)['stage_profile'])
+        for task in ('Проверь доступность интерфейса', 'Проверь скринридер', 'Проверь клавиатурную навигацию',
+                     'Check keyboard navigation', 'Test with a screen reader', 'Check WCAG 2.2'):
+            with self.subTest(task=task):
+                self.assertEqual('accessibility-qa', tk.prepare_task(task)['primary_profile'])
+        for word in ('недоступность', 'общедоступность', 'inaccessibility'):
+            self.assertNotEqual('accessibility-qa', tk.route(word)['profile'])
+
     def test_composite_routes(self):
         cases = [
             ('Создать REST API на FastAPI и покрыть его тестами pytest', 'backend', ['qa-python']),

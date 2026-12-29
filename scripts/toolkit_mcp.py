@@ -345,12 +345,15 @@ def _project_route(task: str, route: dict, manifest: dict, declared: dict) -> di
     else:
         rows = _skill_summaries(declared, task)
         matches = _lexical_matches(rows)
-        if route["routing_decision"]["excluded_clauses"] or route["routing_decision"]["intent_mode"] == "EXPORT_PROMPT":
+        if (route["review_only"] or route["routing_decision"]["excluded_clauses"]
+                or route["routing_decision"]["intent_mode"] == "EXPORT_PROMPT"):
             matches = [row for row in matches if row["skill"] in selected]
         coverage = _assess_skill_coverage(task, matches=matches)
     role_words = set(re.findall(r"[a-z0-9-]+", task.casefold()))
     roles = [name for name in sorted(_roles())
              if any(word in name for word in role_words if len(word) >= 4)]
+    if route["review_only"]:
+        roles = [role for role in route["roles"] if role in _roles()]
     return {**route, "skills": [rows[name] for name in selected],
             "roles": roles[:5] if route["routing_decision"]["status"] != "NO_POSITIVE_INTENT" else [],
             "required_setup_policy": manifest.get("required_setup_policy", {}),

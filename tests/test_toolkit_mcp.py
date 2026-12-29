@@ -142,6 +142,25 @@ class ToolkitMcpTests(unittest.TestCase):
                     self.assertEqual(["prompt-refinement"], [x["skill"] for x in r["skills"]])
                     self.assertEqual(["prompt-refinement"], s["suggested_skills"])
 
+    def test_review_and_outage_priorities_are_shared_with_personal(self):
+        personal = mcp._stage_adapter().Toolkit(ROOT)
+        cases = json.loads((ROOT / "fixtures/skill_routing_holdout.json").read_text(encoding="utf-8"))["cases"]
+        h07 = next(c["query"] for c in cases if c["id"] == "h07")
+        for task, first in ((h07, "observability-sre"), ("API failure", "observability-sre"),
+                            ("Ревью PR", "code-review"), ("Review this diff", "code-review"),
+                            ("Проверь WCAG", "accessibility-testing"), ("Review UI tests", "playwright-testing")):
+            with self.subTest(task=task):
+                route = self._invoke("toolkit_route_task", task=task)["result"]["structuredContent"]
+                stage = self._invoke("toolkit_prepare_stage", task=task, stage=task)["result"]["structuredContent"]
+                self.assertEqual(personal.route(task)["routing_decision"], route["routing_decision"])
+                self.assertEqual(first, route["priority_skills"][0])
+                self.assertEqual(first, stage["loaded_skills"][0]["name"])
+                if first == "code-review":
+                    self.assertEqual(["reviewer"], route["roles"])
+                    self.assertTrue(stage["review_only"])
+                if first == "observability-sre":
+                    self.assertNotIn("accessibility-testing", stage["candidate_skills"])
+
     def test_routing_decision_and_legacy_skill_objects(self):
         personal = mcp._stage_adapter().Toolkit(ROOT)
         pairs = (
