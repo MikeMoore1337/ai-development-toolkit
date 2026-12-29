@@ -94,20 +94,32 @@ CODE_CHANGE = re.compile(
     r'\b(?:исправь|поправь|почини|отредактируй|внеси правки|apply fixes|'
     r'(?:fix|edit|modify|patch) (?:the |this |any )?(?:code|bugs?|errors?|issues?|defects?|it|pr|files?))\b')
 REVIEW_GUIDANCE = 'Read-only code review. Report findings and evidence. Do not edit files.'
+
+
+def _restricted_method(method: str, restriction: str) -> str:
+    """The restriction can modify the action or its object in either language."""
+    return rf'(?:{restriction} {method}|{method} {restriction})'
+
+
 # Require a means of interaction. A peripheral, layout or shortcut alone is not an accessibility task.
 KEYBOARD = (r'(?:(?:a|the|my|your|their|our) )?keyboard'
             r'(?![ -](?:shortcuts?|layouts?|drivers?|settings?|firmware)\b)'
             r'(?! (?:and|&) (?:(?:a|the) )?mouse\b)')
 INPUT_METHOD = r'(?:using|use|with|via|by)'
-EXCLUSIVE = r'(?:only|just|solely|exclusively|nothing but)'
+RESTRICTED_INPUT = _restricted_method(INPUT_METHOD, r'(?:only|just|solely|exclusively|nothing but)')
 NO_MOUSE = r'(?:and )?(?:no|without(?: using)?(?: a| the)?) mouse'
+# In Russian the accusative needs a verb of use, unlike the instrumental of means.
+EXCLUSIVE_RU = r'(?:только|лишь|исключительно)'
+RESTRICTED_INPUT_RU = _restricted_method(
+    r'(?:(?:использ|задейств)(?:овать|у\w+)|применя\w+)', rf'(?:одну )?{EXCLUSIVE_RU}')
 # Bound Russian stems at the start of a word. Service availability is an operational concern.
 PROFILE_PATTERNS = {
     'accessibility-qa': re.compile(
         r'\b(?:доступност\w*\b(?! (?:сервис|сервер|api|сайт|систем|эндпоинт))|'
         r'клавиатурн\w+ навигац\w*|с (?:одной )?клавиатуры|через клавиатуру|'
-        r'(?:только|лишь|исключительно|одной(?: лишь)?) клавиатур(?:ой|ою)(?! и мышью\b)|'
-        rf'(?:{EXCLUSIVE} {INPUT_METHOD}|{INPUT_METHOD} {EXCLUSIVE}|by|via) {KEYBOARD}|'
+        rf'(?:{EXCLUSIVE_RU}|одной(?: {EXCLUSIVE_RU})?) клавиатур(?:ой|ою)(?! и мышью\b)|'
+        rf'{RESTRICTED_INPUT_RU} (?:одну )?клавиатуру(?! и мышь\b)|'
+        rf'(?:{RESTRICTED_INPUT}|by|via) {KEYBOARD}|'
         rf'{INPUT_METHOD} {KEYBOARD} (?:alone|only|exclusively|solely|{NO_MOUSE}))\b'),
     'observability-sre': re.compile(
         r'\b(?:алерт\w*|(?:недоступ\w*|сбо[йяеию]\w*) (?:в (?:работе )?)?(?:api|сервис\w*|сервер\w*)|'

@@ -522,6 +522,9 @@ class TestToolkitMCP(unittest.TestCase):
                      'Check if the slider works with a keyboard without a mouse.',
                      'Is the toolbar reachable by keyboard?',
                      'Можно ли управлять плеером одной клавиатурой?',
+                     'Проверь поиск, задействуя лишь клавиатуру.',
+                     'Для смены языка только используй клавиатуру.',
+                     'Можно использовать только клавиатуру для перехода к заголовку?',
                      'Проверь выбор строки с клавиатуры.'):
             with self.subTest(task=task):
                 result = tk.prepare_task(task)
@@ -532,6 +535,8 @@ class TestToolkitMCP(unittest.TestCase):
                      'Open search with just a keyboard shortcut', 'Test a keyboard layout',
                      'The package ships with only a keyboard and mouse',
                      'Комплектуется только клавиатурой и мышью',
+                     'Отключи только клавиатуру', 'Используй клавиатуру и мышь',
+                     'Используй только клавиатуру и мышь из набора',
                      'Проверь совместимость с клавиатурой', 'Подключена только клавиатура',
                      'Не используй accessibility-qa. Проверь ввод с клавиатуры.'):
             with self.subTest(task=task):
