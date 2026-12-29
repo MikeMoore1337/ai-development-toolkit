@@ -232,6 +232,72 @@ class ToolkitMcpTests(unittest.TestCase):
         self.assertNotIn("mcp_servers.ai-development-toolkit", cfg.read_text())
         self.assertEqual("OWNER_PRIVATE_FIXTURE", (self.project / "AGENTS.md").read_text())
 
+    def test_codex_parallel_preflight_alongside_personal(self):
+        cfg = self.project / ".codex" / "config.toml"
+        cfg.parent.mkdir()
+        personal = (b"[mcp_servers.ai-development-toolkit]\r\n"
+                    b'command = "python"\r\nargs = ["adt_mcp.py"]\r\n')
+        cfg.write_bytes(personal)
+        command = [sys.executable, str(ROOT / "scripts/toolkit_mcp.py")]
+
+        def run(action, *extra):
+            cp = subprocess.run([*command, action, "--client", "codex", "--project",
+                                 str(self.project), "--parallel-preflight", *extra],
+                                capture_output=True, timeout=15)
+            self.assertEqual(0, cp.returncode, cp.stderr)
+            return json.loads(cp.stdout)
+
+        self.assertEqual("adt-project", run("install")["server_name"])
+        self.assertEqual(personal, cfg.read_bytes())
+        self.assertTrue(run("install", "--apply")["applied"])
+        installed = cfg.read_bytes()
+        self.assertTrue(installed.startswith(personal))
+        servers = tomllib.loads(installed.decode())["mcp_servers"]
+        self.assertEqual({"adt-project", mcp.NAME}, servers.keys())
+        project = servers["adt-project"]
+        self.assertEqual(mcp._entry(), {k: project[k] for k in ("command", "args")})
+        self.assertEqual(["toolkit_catalog", "toolkit_read_skill", "toolkit_preflight_parallel_plan"],
+                         project["enabled_tools"])
+        self.assertTrue(set(project["enabled_tools"]) <= {t["name"] for t in self._tools()})
+        self.assertEqual("ALREADY_INSTALLED", run("doctor")["action"])
+        self.assertFalse(run("install", "--apply")["applied"])
+        self.assertFalse(run("uninstall")["applied"])
+        self.assertEqual(installed, cfg.read_bytes())
+        self.assertTrue(run("uninstall", "--apply")["applied"])
+        self.assertEqual(personal, cfg.read_bytes())
+        self.assertEqual("ALREADY_ABSENT", run("uninstall")["action"])
+
+    def test_codex_uninstall_preserves_neighbor_and_rejects_modified_block(self):
+        cfg = self.project / ".codex" / "config.toml"
+        mcp.configure(str(self.project), "codex", apply=True)
+        block = cfg.read_bytes()
+        tail = b'# keep me\r\n  [mcp_servers.other]\r\n  command = "other"\r\n'
+        cfg.write_bytes(block + tail)
+        mcp.configure(str(self.project), "codex", apply=True, remove=True)
+        self.assertTrue(cfg.read_bytes().endswith(tail))
+        for edit in (b"enabled = false\n", b"[mcp_servers.ai-development-toolkit.env]\nA = 'b'\n"):
+            cfg.write_bytes(block + edit + tail)
+            with self.assertRaises(ValueError):
+                mcp.configure(str(self.project), "codex", apply=True, remove=True)
+            self.assertEqual(block + edit + tail, cfg.read_bytes())
+
+    def test_parallel_preflight_rejects_wrong_client_and_foreign_or_modified_alias(self):
+        cfg = self.project / ".codex" / "config.toml"
+        with self.assertRaises(ValueError):
+            mcp.configure(str(self.project), "claude", apply=True, parallel_preflight=True)
+        self.assertFalse((self.project / ".mcp.json").exists())
+        mcp.configure(str(self.project), "codex", apply=True, parallel_preflight=True)
+        block = cfg.read_bytes()
+        for edited in (b'[mcp_servers.adt-project]\ncommand = "other"\n',
+                       block.replace(b'"toolkit_catalog"', b'"toolkit_route_task"'),
+                       block + b"enabled = false\n"):
+            cfg.write_bytes(edited)
+            for remove in (False, True):
+                with self.assertRaises(ValueError):
+                    mcp.configure(str(self.project), "codex", apply=True, remove=remove,
+                                  parallel_preflight=True)
+                self.assertEqual(edited, cfg.read_bytes())
+
     def test_claude_merge_existing_servers_refuses_foreign_entry(self):
         cfg = self.project / ".mcp.json"
         existing = {"mcpServers": {"other-provider": {"command": "echo", "args": ["hello"]}}}

@@ -823,6 +823,11 @@
     "git_root_worktree_check": "reject_registered_path_overlap",
     "git_root_protected_paths": ["worktrees", "source_root", "git_common_dir"],
     "external_ecc_runtime_required": false,
-    "mcp_tool": "toolkit_preflight_parallel_plan"
+    "mcp_tool": "toolkit_preflight_parallel_plan",
+    "codex_project_preflight": {
+      "installer_flag": "--parallel-preflight",
+      "registration": "adt-project",
+      "enabled_tools": ["toolkit_catalog", "toolkit_read_skill", "toolkit_preflight_parallel_plan"]
+    }
   }
 }

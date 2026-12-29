@@ -4,7 +4,7 @@
 
 ## Features and boundaries
 
-Toolkit includes a real **stdio MCP server** (`scripts/toolkit_mcp.py`) built with Python 3.12+ standard library, no paid APIs or model requests. Its eight tools provide skill catalog/search/reading, specialist and QA role listing/reading, advisory task routing, Skill Manager installation preview, and managed skill status. Roles are guidance documents, **not** automatically started autonomous agents.
+Toolkit includes a **stdio MCP server** (`scripts/toolkit_mcp.py`) built with the Python 3.12+ standard library. Its tools include skill and role lookup, advisory task routing, parallel plan checks, Skill Manager installation preview and managed skill status. These checks require no paid APIs or model requests. Roles provide guidance. The server does not spawn agents.
 
 **All MCP tools are read-only.** They do not install skills or alter a user's project. When an agent needs to add skills, it can show a preview and ask the operator to use Skill Manager with explicit `--apply`. The separate installer below writes only a project-scoped MCP configuration **after the user executes --apply**. Neither process automatically installs an AI client.
 
@@ -25,6 +25,18 @@ Toolkit includes a real **stdio MCP server** (`scripts/toolkit_mcp.py`) built wi
 The installer writes `.codex/config.toml` or `.mcp.json` in that project; it does not invoke either client CLI. In IDE/WSL/SSH/container sessions the interpreter and absolute Toolkit paths must exist in the actual execution host. The command templates below do not set up a cloud host or ordinary Claude/ChatGPT chat.
 
 **Project MCP verification:** request `toolkit_catalog`, then `toolkit_read_skill` for `qa-strategy`, inside the chosen client. `toolkit_info` and `toolkit_prepare_task` belong to the separate [Personal MCP](ONE_COMMAND_SETUP.md); they are not Project MCP tools. Do not install both scopes under the same registration name without resolving the conflict.
+
+## Codex parallel preflight alongside Personal MCP
+
+The default Project and Personal registrations share the name `ai-development-toolkit`. To keep Personal active, use this Codex-only mode in the **trusted project opened in Desktop**. Check that `adt-project` is free in the active configuration layers. The installer reads only the selected project's configuration and leaves global configuration and trust settings alone.
+
+```bash
+python scripts/toolkit_mcp.py install --client codex --parallel-preflight --project "/absolute/project"
+```
+
+Review the preview, then repeat with `--apply`. Keep `--parallel-preflight` on **every** command, including `doctor` and `uninstall`. Preview removal before adding `--apply`. Removal requires the exact generated block. Preserve and review any customized entry.
+
+The project entry `[mcp_servers.adt-project]` uses the existing stdio server. Its [Codex tool allow list](https://learn.chatgpt.com/docs/extend/mcp?surface=app) contains only `toolkit_catalog`, `toolkit_read_skill` and `toolkit_preflight_parallel_plan`. A direct stdio client can still list the full server catalog. After the trusted project configuration loads, check both registrations in the **client** inventory. Call the catalog, read `qa-strategy`, then submit a [valid two-task plan](FEATURE_DELIVERY_ORCHESTRA.md) through `adt-project`. Expect `STATIC_PLAN_VALIDATED`, `authorization=NOT_GRANTED` and `model_execution=NOT_RUN`. If the client lacks that tool, report `BLOCKED_CLIENT_DISCOVERY` even if `doctor` or a separate stdio probe passed.
 
 ## Windows PowerShell
 

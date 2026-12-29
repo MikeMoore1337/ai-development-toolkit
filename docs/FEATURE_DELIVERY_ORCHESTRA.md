@@ -32,6 +32,10 @@ For each target repository, keep its existing branch policy, QA roles, visual ap
 
 ## Native parallel worktree preflight (#440; opt-in, read-only)
 
+If Codex already uses Personal MCP, [register the Project preflight separately](MCP_INSTALL.md) with `--parallel-preflight`. Confirm that the client exposes `toolkit_preflight_parallel_plan` from `adt-project`.
+
+Check the native delegation interface before assigning writers. [Codex subagents](https://learn.chatgpt.com/docs/agent-configuration/subagents) inherit the parent sandbox. A [worktree for a chat](https://learn.chatgpt.com/docs/environments/git-worktrees) or a directory in a prompt cannot establish a separate write boundary for each subagent. If the host cannot bind each writer to its own checkout, report `BLOCKED_HOST_WORKTREE_ASSIGNMENT` and keep writes sequential. Require separate authorization and evidence of enforced write boundaries before a writer trial.
+
 The existing feature-delivery controller can **review a candidate plan of 2-12 independent tasks** without starting workers, creating branches or worktrees, modifying permissions, merging or cleaning up. This is a planning/checking extension of the original controller, **not** a scheduler, new execution service or a change to the legacy `feature_orchestra_valid.json` report schema.
 
 Create a JSON plan **outside the repository checkout** with exactly these fields: `schema_version: 1`, `revision` (40-character lowercase Git HEAD SHA), `controller: "feature-delivery"`, `active_controllers: ["feature-delivery"]`, `runtime_state: "CLIENT_RUNTIME_NOT_VERIFIED"`, and `tasks` (2-12). Each task requires a unique `id`, matching `base_sha`, portable `branch`, portable `worktree` (relative to the **parent** of an optional explicitly supplied Git root), `writer`, nonempty `write_paths`, `shared_contracts`, `depends_on` and nonempty `acceptance`. Directory scopes use a trailing slash; wildcards are deliberately unsupported. A contract shared across tasks must be ordered with dependencies; this does **not** replace human API/schema compatibility review.

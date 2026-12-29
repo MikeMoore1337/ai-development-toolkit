@@ -32,6 +32,10 @@
 
 ## Нативная предварительная проверка параллельных worktree (#440)
 
+Если Codex уже использует Personal MCP, [подключите проверку Project MCP отдельно](MCP_INSTALL.md) с флагом `--parallel-preflight`. Убедитесь, что в клиенте доступен `toolkit_preflight_parallel_plan` от `adt-project`.
+
+Перед назначением исполнителей проверьте возможности клиента. [Субагенты Codex](https://learn.chatgpt.com/docs/agent-configuration/subagents) наследуют песочницу родителя. [Рабочее дерево чата](https://learn.chatgpt.com/docs/environments/git-worktrees) и путь в задании не ограничивают права каждого субагента на запись. Если клиент не может назначить каждому собственный checkout, укажите `BLOCKED_HOST_WORKTREE_ASSIGNMENT` и выполняйте запись последовательно. Для проверки с записью нужны отдельное разрешение и подтверждение технических границ доступа.
+
 В существующий `feature-delivery` добавлена **необязательная read-only проверка плана 2-12 независимых задач**. Она не запускает агентов, не создаёт ветки/worktree, не изменяет права, не удаляет файлы и не выполняет merge. Это не второй контроллер, исполнительный процесс или реестр задач; действующая схема `feature_orchestra_valid.json` не меняется.
 
 JSON-план хранится **вне рабочего репозитория** и содержит `schema_version: 1`, `revision` (точный 40-значный SHA), `controller: "feature-delivery"`, `active_controllers: ["feature-delivery"]`, `runtime_state: "CLIENT_RUNTIME_NOT_VERIFIED"` и массив `tasks` из 2-12 элементов. В каждой задаче обязательны уникальный `id`, `base_sha` исходного коммита, `branch`, `worktree`, `writer`, `write_paths`, `shared_contracts`, `depends_on` и `acceptance`. Пути переносимые, без `..`, абсолютных путей, Windows-устройств и wildcard; для области каталога используется завершающий `/`. Путь `worktree` трактуется относительно **родительского каталога явно переданного Git root** и никогда не создаётся валидатором.

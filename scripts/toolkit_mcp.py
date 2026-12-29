@@ -23,6 +23,8 @@ from skill_manager import operate
 
 ROOT = Path(__file__).resolve().parents[1]
 NAME = "ai-development-toolkit"
+PARALLEL_SERVER = "adt-project"
+PARALLEL_TOOLS = ("toolkit_catalog", "toolkit_read_skill", "toolkit_preflight_parallel_plan")
 PROTOCOL = "2025-11-25"
 MAX_INPUT = 1_000_000
 MAX_TEXT = 65_536
@@ -837,7 +839,10 @@ def _entry() -> dict:
     return {"command": sys.executable, "args": [str(Path(__file__).resolve()), "serve"]}
 
 
-def config_plan(project: Path, client: str, *, remove: bool = False) -> tuple[Path, bytes | None, str]:
+def config_plan(project: Path, client: str, *, remove: bool = False,
+                parallel_preflight: bool = False) -> tuple[Path, bytes | None, str]:
+    if parallel_preflight and client != "codex":
+        raise ValueError("--parallel-preflight is only supported for Codex")
     path = _client_path(project, client)
     _ensure_no_symlink_chain(path)
     old = path.read_bytes() if path.is_file() else b""
@@ -866,34 +871,44 @@ def config_plan(project: Path, client: str, *, remove: bool = False) -> tuple[Pa
         servers = parsed.get("mcp_servers", {})
         if not isinstance(servers, dict):
             raise ValueError("Invalid Codex mcp_servers table")
-        if NAME in servers:
-            v = servers[NAME]
-            if not isinstance(v, dict) or v.get("command") != entry["command"] or v.get("args") != entry["args"]:
+        name = PARALLEL_SERVER if parallel_preflight else NAME
+        if parallel_preflight:
+            entry["enabled_tools"] = list(PARALLEL_TOOLS)
+        block = f"[mcp_servers.{name}]\n" + "".join(
+            f"{key} = {json.dumps(value)}\n" for key, value in entry.items())
+        if name in servers:
+            if servers[name] != entry:
                 raise ValueError("Existing Toolkit MCP entry differs; refusing overwrite/removal")
             if not remove:
                 return path, None, "ALREADY_INSTALLED"
-            pattern = r"(?m)^\[mcp_servers\.ai-development-toolkit\]\s*\n(?:(?!^\[).*\n?)*"
+            # Only cut the generated lines. TOML headers can be indented and
+            # unrelated comments can immediately follow the managed entry.
+            pattern = r"(?m)^" + r"\r?\n".join(map(re.escape, block.split("\n")))
             modified, count = re.subn(pattern, "", current)
-            if count != 1:
+            servers.pop(name)
+            remaining = tomllib.loads(modified)
+            remaining.setdefault("mcp_servers", {})
+            if count != 1 or remaining != parsed:
                 raise ValueError("Could not safely identify managed Codex block")
             result = modified.encode()
         else:
             if remove:
                 return path, None, "ALREADY_ABSENT"
-            heading = "\n" if not current or current.endswith("\n") else "\n\n"
-            block = ("[mcp_servers.ai-development-toolkit]\n"
-                     "command = " + json.dumps(entry["command"]) + "\n"
-                     "args = " + json.dumps(entry["args"]) + "\n")
-            result = (current + heading + block).encode()
+            separator = "" if not current or current.endswith("\n") else "\n"
+            result = (current + separator + block).encode()
             tomllib.loads(result.decode("utf-8"))
     return path, result, ("REMOVE" if remove else "INSTALL")
 
 
-def configure(project: str, client: str, *, apply: bool, remove: bool = False) -> dict:
+def configure(project: str, client: str, *, apply: bool, remove: bool = False,
+              parallel_preflight: bool = False) -> dict:
     target = _project(project)
-    path, data, action = config_plan(target, client, remove=remove)
-    report = {"action": action, "client": client, "path": str(path),
+    path, data, action = config_plan(target, client, remove=remove, parallel_preflight=parallel_preflight)
+    report = {"action": action, "client": client, "server_name": PARALLEL_SERVER if parallel_preflight else NAME,
+              "path": str(path),
               "project": str(target), "applied": False}
+    if parallel_preflight:
+        report["enabled_tools"] = list(PARALLEL_TOOLS)
     if data is None:
         return report
     if not apply:
@@ -902,7 +917,7 @@ def configure(project: str, client: str, *, apply: bool, remove: bool = False) -
     path.parent.mkdir(parents=True, exist_ok=True)
     _ensure_no_symlink_chain(path)
     # Do not overwrite a destination that changed since preview.
-    _, check, _ = config_plan(target, client, remove=remove)
+    _, check, _ = config_plan(target, client, remove=remove, parallel_preflight=parallel_preflight)
     if check != data:
         raise ValueError("Config changed while preparing write")
     fd, tmp = tempfile.mkstemp(prefix=".toolkit-mcp-", dir=path.parent)
@@ -927,6 +942,8 @@ def main(argv: list[str] | None = None) -> int:
         p = sub.add_parser(action, help="Project-scoped config; preview unless --apply")
         p.add_argument("--client", required=True, choices=("codex", "claude"))
         p.add_argument("--project", required=True, help="Existing trusted project path")
+        p.add_argument("--parallel-preflight", action="store_true",
+                       help="Codex only: register the #440 checks as adt-project alongside Personal MCP")
         if action != "doctor":
             p.add_argument("--apply", action="store_true")
     args = parser.parse_args(argv)
@@ -935,7 +952,7 @@ def main(argv: list[str] | None = None) -> int:
         return 0
     try:
         report = configure(args.project, args.client, apply=getattr(args, "apply", False),
-                           remove=(args.action == "uninstall"))
+                           remove=(args.action == "uninstall"), parallel_preflight=args.parallel_preflight)
         print(json.dumps(report, indent=2, ensure_ascii=False))
         return 0
     except (ValueError, OSError, UnicodeError, tomllib.TOMLDecodeError) as exc:
