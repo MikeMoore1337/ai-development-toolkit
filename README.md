@@ -1,42 +1,33 @@
-<div align="center">
-
-[![AI Development Toolkit: skills, roles, build, test and human review](docs/visuals/hero-evidence.svg)](docs/BEGINNER_START.md)
+# AI Development Toolkit
 
 **English** · [Русский](README.ru.md)
 
-[![CI](https://github.com/MikeMoore1337/ai-development-toolkit/actions/workflows/validate.yml/badge.svg)](https://github.com/MikeMoore1337/ai-development-toolkit/actions/workflows/validate.yml) · [Latest release](https://github.com/MikeMoore1337/ai-development-toolkit/releases/latest) · [Skills catalog](docs/SKILLS_CATALOG.md)
-
-**[Start without a terminal](docs/BEGINNER_START.md)** · **[I have an existing project](docs/EXISTING_PROJECT.md)** · **[Local installation](#quick-start)** · **[Documentation](#documentation)**
-
-</div>
-
-**Already have a project?** Start with the [human-first guide](docs/EXISTING_PROJECT.md). The [coding agent contract](AGENT_START.md) is separate and is not required reading for a first request.
-
-**Optional original [Graphify for local code navigation](docs/GRAPHIFY.md)** - opt-in, offline code-only, no runtime dependency.
-
-**Toolkit integrations:** [ChatGPT plugin](integrations/chatgpt-plugin/README.md) · [Codex MCP](integrations/personal-mcp/README.md) · [Windows, Linux and macOS setup](docs/INTEGRATIONS.md) · [DeepSeek Chat](integrations/deepseek-chat/README.md) · [DeepSeek Harness](integrations/deepseek-harness/README.md) · [Cursor plugin](integrations/cursor-plugin/README.md)
-
-**[Client choices, cost and permission boundaries](docs/CLIENT_ROUTE_SECURITY_MATRIX.md)** - what is actually tested, what requires consent, and how to keep personal settings private.
-
 ## Start with the task
 
-AI Development Toolkit is a **portable library of reusable instructions, specialized roles and QA workflows** for AI-assisted development. It is not a standalone coding agent, hosting service or permission to access your project.
+Toolkit is a library of instructions for AI-assisted development and testing.
 
-| You want to… | Start here | What to expect |
-| :--- | :--- | :--- |
-| **Describe an idea without using a terminal** | [Beginner guide](docs/BEGINNER_START.md) | Five copy-ready requests and honest limits for each AI client |
-| **Work on an already-open project** | [I already have a project](docs/EXISTING_PROJECT.md) | Read relevant guidance before proposing changes; no Toolkit installation required just to use the reference |
-| **Install and manage local skills** | [Safe installation](docs/INSTALLATION.md) | Profile selection, preview, explicit apply, status and rollback |
+1. **[Chat without a terminal](docs/BEGINNER_START.md)** — describe your idea. Leave out secrets and personal data.
+2. **[Project already open](docs/EXISTING_PROJECT.md)** — send the request below. No installation or profile selection required.
+3. **[Local installation](#quick-start)** — choose your client, preview the files and approve changes before applying them.
 
-For a coding agent that **can actually access your existing project**, a useful first request is:
+### First request for an open project
+
+Check that the agent can read the right folder. Replace the first line with your task.
 
 ```text
-Use https://github.com/MikeMoore1337/ai-development-toolkit
-to complete this task in my current project. Inspect first,
-select only the relevant skills, implement and report what was actually tested.
+Fix this project's failing API test.
+Use the GitHub repository
+MikeMoore1337/ai-development-toolkit
+as a reference only. No installs
+or paid services. Find the cause,
+fix it and run the relevant tests.
+Report what passed, failed or
+could not be checked.
 ```
 
-Toolkit is a **reference source, not an output directory for other users' code, logs or reports**. An agent may only modify your project with appropriate tools and permissions. Merely linking a repository does not activate skills or prove execution.
+Project permissions still apply. Keep your code, logs and reports in your project. A link gives the agent no extra access. See [client permissions and costs](docs/CLIENT_ROUTE_SECURITY_MATRIX.md) before connecting tools.
+
+[Integrations and experiments](#integrations-and-experiments) · [Documentation](#documentation) · [Latest release](https://github.com/MikeMoore1337/ai-development-toolkit/releases/latest)
 
 ## What this looks like in practice
 
@@ -49,6 +40,10 @@ These are **illustrative workflows, not claimed real-world test runs**.
 | “Help me prepare a release.” | [Release quality and gates](docs/RELEASE_PROCESS.md): risks, traceability, evidence | A human decides whether publication is authorized |
 
 ## What's inside?
+
+[![AI Development Toolkit: skills, roles, build, test and human review](docs/visuals/hero-evidence.svg)](docs/BEGINNER_START.md)
+
+[![CI](https://github.com/MikeMoore1337/ai-development-toolkit/actions/workflows/validate.yml/badge.svg)](https://github.com/MikeMoore1337/ai-development-toolkit/actions/workflows/validate.yml)
 
 **Reusable skills** for Frontend, Backend, Fullstack, QA, security, operations and UX/UI; **specialist roles**; and **task-focused profiles** for supported coding clients. [Explore the current catalog](docs/SKILLS_CATALOG.md) rather than relying on counts embedded in graphics. The [compatibility matrix](docs/CLIENT_COMPATIBILITY.md) distinguishes documented support from confirmed live execution.
 
@@ -69,6 +64,15 @@ These are **illustrative workflows, not claimed real-world test runs**.
 
 </details>
 
+## Integrations and experiments
+
+Use only tools you have permission to connect. Check the [client and cost matrix](docs/CLIENT_ROUTE_SECURITY_MATRIX.md) before enabling a paid service, sharing files or changing client settings.
+
+- **Clients** — [ChatGPT plugin](integrations/chatgpt-plugin/README.md) · [Codex MCP](integrations/personal-mcp/README.md) · [Cursor plugin](integrations/cursor-plugin/README.md) · [DeepSeek Chat](integrations/deepseek-chat/README.md) · [DeepSeek Harness](integrations/deepseek-harness/README.md).
+- **Setup** — [Windows, Linux and macOS](docs/INTEGRATIONS.md) · [Instructions for coding agents](AGENT_START.md).
+- **Local code navigation** — [Graphify](docs/GRAPHIFY.md) is optional and works offline on code only.
+- **Experiments** — [Issue Orchestrator](docs/ISSUE_ORCHESTRATOR.md) processes one GitHub issue at a time. It does not start models in the background. [Skill Evals](docs/SKILL_EVALS.md) and [real-agent trials](docs/REAL_AGENT_PILOT.md) require a separate decision to run.
+
 ## Local MCP for coding agents
 
 **Fast start:** [Personal MCP - one-paste setup on Windows/Linux/macOS, plus ChatGPT/Codex local plugin marketplace](docs/ONE_COMMAND_SETUP.md). This reuses existing installers; public ChatGPT directory publication is a separate review.
@@ -85,14 +89,7 @@ All three platforms use the same Skill Manager; commands and Python launchers di
 
 ## Quick start
 
-**Local installation is optional.** You need Python 3.12+, a project directory and a separately installed AI client for the command-line route. Read [the no-terminal guide](docs/BEGINNER_START.md) if you only want to describe a task.
-
-
-
-
-**Latest published release:** [v5.5.10](https://github.com/MikeMoore1337/ai-development-toolkit/releases/tag/v5.5.10) (2026-11-08), exact source `1960ff03bc9bd9552621646f3965e280d33fbf34`. [Release scope and limits](docs/releases/v5.5.10.md), [CHANGELOG](CHANGELOG.md), [release process](docs/RELEASE_PROCESS.md). The source archive does not automatically install or update MCP, ChatGPT or Codex clients. Client E2E and trusted external receipt witnessing remain NOT_VERIFIED.
-
-
+Local setup requires Git, Python 3.12+ and a project directory. Choose your client in the [installation guide](docs/INSTALLATION.md) and replace `/path/to/your-project` with your project path. Preview changes first. Writing files requires your approval.
 
 For new installations, use **Skill Manager v2** to keep ownership records, preview changes, detect local edits, and support update, rollback and recovery.
 
@@ -106,7 +103,11 @@ python scripts/skill_manager.py catalog
 
 # 3. Preview changes (no files written)
 python scripts/skill_manager.py install --target /path/to/your-project --profile general
+```
 
+Check the destination and file list. Run the following commands only if you approve the changes.
+
+```bash
 # 4. Apply after reviewing the preview
 python scripts/skill_manager.py install --target /path/to/your-project --profile general --apply
 
@@ -119,15 +120,26 @@ The default layout is Codex (`.agents/skills/`). For Claude Code, add `--layout 
 <details>
 <summary><strong>Windows / PowerShell example</strong></summary>
 
+Preview the example path first.
+
 ```powershell
 python scripts/skill_manager.py install --target "C:\Work\my-app" --profile qa-python
+```
+
+Only if you approve the preview, apply and inspect the result.
+
+```powershell
 python scripts/skill_manager.py install --target "C:\Work\my-app" --profile qa-python --apply
 python scripts/skill_manager.py status --target "C:\Work\my-app"
 ```
 
 </details>
 
+Open the project in your client and try the [first request](#first-request-for-an-open-project). Ask which files the agent could read and which tests it ran.
+
 ## Choose your workflow
+
+These profiles are for local setup. In an open project you can simply describe the task.
 
 | Task | Suggested profile | More information |
 | :--- | :--- | :--- |
@@ -140,6 +152,8 @@ python scripts/skill_manager.py status --target "C:\Work\my-app"
 See the [complete catalog](docs/SKILLS_CATALOG.md) and [safe client migration](docs/CLIENT_MIGRATION.md). Profiles select relevant instructions; they do not grant permissions or prove activation.
 
 ## How the parts fit
+
+The diagram shows the optional local installation path.
 
 ```mermaid
 flowchart LR
@@ -177,6 +191,10 @@ python scripts/validate_with_skills_ref.py --scope all
 The CLI is installed from the pinned upstream source, **not** the unrelated
 PyPI package. Neither metadata validation nor these tests proves real-agent
 effectiveness, execution safety or client compatibility.
+
+## Release history
+
+**Latest published release:** [v5.5.10](https://github.com/MikeMoore1337/ai-development-toolkit/releases/tag/v5.5.10) (2026-11-08), exact source `1960ff03bc9bd9552621646f3965e280d33fbf34`. [Release scope and limits](docs/releases/v5.5.10.md), [CHANGELOG](CHANGELOG.md), [release process](docs/RELEASE_PROCESS.md). The source archive does not automatically install or update MCP, ChatGPT or Codex clients. Client E2E and trusted external receipt witnessing remain NOT_VERIFIED.
 
 ## Documentation
 

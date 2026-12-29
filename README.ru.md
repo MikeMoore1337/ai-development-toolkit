@@ -1,42 +1,33 @@
-<div align="center">
-
-[![AI Development Toolkit: навыки, роли, разработка, тестирование и решение человека](docs/visuals/hero-evidence.svg)](docs/ru/BEGINNER_START.md)
+# AI Development Toolkit
 
 [English](README.md) · **Русский**
 
-[![CI](https://github.com/MikeMoore1337/ai-development-toolkit/actions/workflows/validate.yml/badge.svg)](https://github.com/MikeMoore1337/ai-development-toolkit/actions/workflows/validate.yml) · [Последний релиз](https://github.com/MikeMoore1337/ai-development-toolkit/releases/latest) · [Каталог навыков](docs/ru/SKILLS_CATALOG.md)
-
-**[Начать без терминала](docs/ru/BEGINNER_START.md)** · **[Работаю с готовым проектом](docs/ru/EXISTING_PROJECT.md)** · **[Локальная установка](#быстрый-старт)** · **[Документация](#документация-и-участие)**
-
-</div>
-
-**Если проект уже существует:** начните с [короткой инструкции для человека](docs/ru/EXISTING_PROJECT.md). [Технические инструкции для ИИ-агента](AGENT_START.ru.md) — отдельный документ, их не требуется читать перед первым запросом.
-
-**Необязательный оригинальный [Graphify для анализа кода](docs/ru/GRAPHIFY.md)** - только локально, без внешних API и зависимостей приложения.
-
-**Интеграции Toolkit:** [плагин ChatGPT](integrations/chatgpt-plugin/README.ru.md) · [MCP для Codex](integrations/personal-mcp/README.ru.md) · [инструкции Windows, Linux и macOS](docs/ru/INTEGRATIONS.md) · [DeepSeek Chat](integrations/deepseek-chat/README.ru.md) · [DeepSeek Harness](integrations/deepseek-harness/README.ru.md) · [Плагин Cursor](integrations/cursor-plugin/README.ru.md)
-
-**[Клиенты, стоимость и правила безопасности](docs/ru/CLIENT_ROUTE_SECURITY_MATRIX.md)** - подтверждённые возможности, личные настройки и разрешения на действия.
-
 ## Начните с задачи
 
-AI Development Toolkit - **переносимая библиотека навыков, специализированных ролей и QA-процессов** для разработки с ИИ. Это не отдельный ИИ-агент, не хостинг и не разрешение на доступ к вашему проекту.
+Toolkit — библиотека инструкций для разработки и тестирования с ИИ.
 
-| Что нужно сделать | Куда перейти | Что получите |
-| :--- | :--- | :--- |
-| **Обсудить идею без терминала** | [Путь новичка](docs/ru/BEGINNER_START.md) | Пять готовых запросов и реальные ограничения клиентов |
-| **Поработать с уже открытым проектом** | [Мой проект уже есть](docs/ru/EXISTING_PROJECT.md) | Инструкции по задаче без обязательной установки Toolkit |
-| **Управлять локальными навыками** | [Безопасная установка](docs/ru/INSTALLATION.md) | Выбор профиля, предпросмотр, подтверждение записи, проверка и откат |
+1. **[Обычный чат](docs/ru/BEGINNER_START.md)** — опишите идею без секретов и личных данных.
+2. **[Проект уже открыт](docs/ru/EXISTING_PROJECT.md)** — отправьте агенту запрос ниже. Установка и выбор профиля не нужны.
+3. **[Локальная установка](#быстрый-старт)** — выберите клиент, посмотрите список файлов и подтвердите изменения перед записью.
 
-Если ИИ-агент **имеет доступ к вашему проекту**, можно написать:
+### Первый запрос в открытом проекте
+
+Проверьте, что агент видит нужную папку. Замените первую строку своей задачей.
 
 ```text
-Используй https://github.com/MikeMoore1337/ai-development-toolkit
-для выполнения задачи в текущем проекте. Сначала изучи проект,
-выбери только нужные навыки, выполни работу и сообщи, что реально проверено.
+Исправь падающий тест API в проекте.
+Используй репозиторий GitHub
+MikeMoore1337/ai-development-toolkit
+только как справочник. Без установок
+и платных сервисов. Найди причину,
+исправь её и запусти нужные тесты.
+Сообщи, что прошло, что упало и что
+не удалось проверить.
 ```
 
-Toolkit служит **источником инструкций, а не местом хранения чужого кода, журналов или отчётов**. Изменять проект агент может только при наличии инструментов и разрешений. Одна ссылка не гарантирует активацию навыков или выполнение команд.
+Соблюдайте правила проекта. Храните код, логи и отчёты в своём проекте. Ссылка сама по себе не даёт агенту доступа к файлам. Перед подключением инструментов проверьте [права и стоимость](docs/ru/CLIENT_ROUTE_SECURITY_MATRIX.md).
+
+[Интеграции и эксперименты](#интеграции-и-эксперименты) · [Документация](#документация-и-участие) · [Последний релиз](https://github.com/MikeMoore1337/ai-development-toolkit/releases/latest)
 
 ## Как это работает на практике
 
@@ -49,6 +40,10 @@ Toolkit служит **источником инструкций, а не мес
 | «Помоги подготовить выпуск» | [Контроль качества релиза](docs/ru/RELEASE_PROCESS.md): риски, прослеживаемость и доказательства | Решение о публикации принимает человек |
 
 ## Что входит?
+
+[![AI Development Toolkit: навыки, роли, разработка, тестирование и решение человека](docs/visuals/hero-evidence.svg)](docs/ru/BEGINNER_START.md)
+
+[![CI](https://github.com/MikeMoore1337/ai-development-toolkit/actions/workflows/validate.yml/badge.svg)](https://github.com/MikeMoore1337/ai-development-toolkit/actions/workflows/validate.yml)
 
 **Навыки** для Frontend, Backend, Fullstack, QA, безопасности, сопровождения и UX/UI; **специализированные роли**; **профили** под конкретные задачи и клиенты. Актуальное количество см. в [каталоге](docs/ru/SKILLS_CATALOG.md) - цифры больше не встраиваются в рекламные изображения. [Матрица совместимости](docs/ru/CLIENT_COMPATIBILITY.md) разделяет заявленные возможности и реальные проверки.
 
@@ -69,6 +64,15 @@ Toolkit служит **источником инструкций, а не мес
 
 </details>
 
+## Интеграции и эксперименты
+
+Подключайте инструменты в пределах своих полномочий. До оплаты, передачи файлов или изменения настроек клиента сверьтесь с [таблицей прав и расходов](docs/ru/CLIENT_ROUTE_SECURITY_MATRIX.md).
+
+- **Клиенты** — [плагин ChatGPT](integrations/chatgpt-plugin/README.ru.md) · [MCP для Codex](integrations/personal-mcp/README.ru.md) · [плагин Cursor](integrations/cursor-plugin/README.ru.md) · [DeepSeek Chat](integrations/deepseek-chat/README.ru.md) · [DeepSeek Harness](integrations/deepseek-harness/README.ru.md).
+- **Настройка** — [Windows, Linux и macOS](docs/ru/INTEGRATIONS.md) · [Инструкции для ИИ-агента](AGENT_START.ru.md).
+- **Локальный анализ кода** — [Graphify](docs/ru/GRAPHIFY.md) подключается по желанию и работает без внешних API.
+- **Эксперименты** — [Issue Orchestrator](docs/ISSUE_ORCHESTRATOR.md) обрабатывает задачи GitHub по одной без фонового запуска моделей. Для [оценки навыков](docs/ru/SKILL_EVALS.md) и [испытаний с агентами](docs/ru/REAL_AGENT_PILOT.md) нужно отдельное решение о запуске.
+
 ## Локальный MCP для ИИ-агентов
 
 **Быстрый старт:** [Установка Personal MCP одной командой (Windows/Linux/macOS) и локальный каталог плагина ChatGPT/Codex](docs/ru/ONE_COMMAND_SETUP.md). Используются прежние установщики; публикация в общем каталоге ChatGPT требует отдельной проверки.
@@ -85,14 +89,7 @@ Toolkit служит **источником инструкций, а не мес
 
 ## Быстрый старт
 
-**Локальная установка не обязательна.** Для командного способа нужны Python 3.12+, папка проекта и отдельно установленный ИИ-клиент. Если хотите только сформулировать задачу, начните с [варианта без терминала](docs/ru/BEGINNER_START.md).
-
-
-
-
-**Последний опубликованный релиз:** [v5.5.10](https://github.com/MikeMoore1337/ai-development-toolkit/releases/tag/v5.5.10) (08.11.2026), точный SHA `1960ff03bc9bd9552621646f3965e280d33fbf34`. [Состав и ограничения](docs/ru/releases/v5.5.10.md), [история изменений](CHANGELOG.md), [регламент](docs/ru/RELEASE_PROCESS.md). Публикация исходников не обновляет установленные клиенты. Клиентская E2E-проверка и доверенное внешнее свидетельствование НЕ ПОДТВЕРЖДЕНЫ.
-
-
+Для установки нужны Git, Python 3.12+ и папка проекта. Выберите клиент по [руководству](docs/ru/INSTALLATION.md) и замените `/path/to/your-project` на путь к проекту. Сначала выполните только предпросмотр. Для записи файлов требуется ваше согласие.
 
 Для новой установки рекомендуется **Skill Manager v2**: предпросмотр, учёт установленных им файлов, безопасное обновление и восстановление.
 
@@ -105,18 +102,26 @@ cd ai-development-toolkit
 python scripts/skill_manager.py catalog
 
 # 3. Предпросмотр без записи файлов
-python scripts/skill_manager.py install --target /path/to/project --profile general
-
-# 4. Установить после проверки изменений
-python scripts/skill_manager.py install --target /path/to/project --profile general --apply
-
-# 5. Проверить состояние
-python scripts/skill_manager.py status --target /path/to/project
+python scripts/skill_manager.py install --target /path/to/your-project --profile general
 ```
 
-Для Codex используется `.agents/skills/`, для Claude Code - `.claude/skills/` (добавь `--layout claude` к командам установки и проверки). Чужие навыки и `AGENTS.md` / `CLAUDE.md` не перезаписываются. Установка файлов не подтверждает их обнаружение или использование моделью. Подробнее об [установке, обновлении и откате](docs/ru/INSTALLATION.md), а также о простом одноразовом `install.py`.
+Проверьте путь и список изменений. Если согласны, выполните команды ниже.
+
+```bash
+# 4. Установить после проверки изменений
+python scripts/skill_manager.py install --target /path/to/your-project --profile general --apply
+
+# 5. Проверить состояние
+python scripts/skill_manager.py status --target /path/to/your-project
+```
+
+Для Codex используется `.agents/skills/`, для Claude Code - `.claude/skills/` (добавьте `--layout claude` к командам установки и проверки). Чужие навыки и `AGENTS.md` / `CLAUDE.md` не перезаписываются. Установка файлов не подтверждает их обнаружение или использование моделью. Подробнее об [установке, обновлении и откате](docs/ru/INSTALLATION.md), а также о простом одноразовом `install.py`.
+
+Откройте проект в клиенте и отправьте [первый запрос](#первый-запрос-в-открытом-проекте). Уточните, какие файлы агент смог прочитать и какие тесты выполнил.
 
 ## Какой профиль выбрать
+
+Эти профили пригодятся при локальной установке. В открытом проекте можно сразу описать задачу.
 
 | Задача | Профиль | Подробнее |
 | :--- | :--- | :--- |
@@ -152,18 +157,18 @@ python scripts/validate_with_skills_ref.py --scope all
 безопасность исполнения или эффективность навыков на реальных моделях.
 Правила целевого репозитория и разрешения на выпуск остаются обязательными.
 
+## История релизов
+
+**Последний опубликованный релиз:** [v5.5.10](https://github.com/MikeMoore1337/ai-development-toolkit/releases/tag/v5.5.10) (08.11.2026), точный SHA `1960ff03bc9bd9552621646f3965e280d33fbf34`. [Состав и ограничения](docs/ru/releases/v5.5.10.md), [история изменений](CHANGELOG.md), [регламент](docs/ru/RELEASE_PROCESS.md). Публикация исходников не обновляет установленные клиенты. Клиентская E2E-проверка и доверенное внешнее свидетельствование НЕ ПОДТВЕРЖДЕНЫ.
+
 ## Документация и участие
 
 [Четыре проверяемых офлайн-примера](docs/ru/VERIFIED_EXAMPLES.md) · [Все русские материалы](docs/ru/README.md) · [Первый запуск](docs/ru/GETTING_STARTED.md) · [Словарь терминов](docs/ru/GLOSSARY.md) · [Установка](docs/ru/INSTALLATION.md) · [Каталог](docs/ru/SKILLS_CATALOG.md) · [Проверка первого запуска](docs/ru/ACCEPTANCE.md) · [Маршрут новичка](docs/ru/BEGINNER_WORKFLOW.md) · [Совместимость клиентов](docs/ru/CLIENT_COMPATIBILITY.md)
 
 [Make Feature](docs/ru/MAKE_FEATURE_INTEGRATION.md) · [Clear Voice](docs/ru/CLEAR_VOICE_INTEGRATION.md) · [Актуальность переводов](docs/ru/LANGUAGE_POLICY.md) · [Качество навыков](docs/ru/SKILL_QUALITY_V2.md) · [Универсальная разработка](docs/ru/UNIVERSAL_ENGINEERING.md) · [Agent Skills](docs/ru/AGENT_SKILLS_SPEC.md) · [Порядок релиза](docs/ru/RELEASE_PROCESS.md)
 
-[Методика оценки (EN)](docs/QUALITY_RUBRIC.md) · [Политика публикации](docs/ru/PUBLICATION_POLICY.md) · [Дорожная карта (EN)](docs/ROADMAP.md) · [Участие в проекте](CONTRIBUTING.ru.md)
+[Методика оценки (EN)](docs/QUALITY_RUBRIC.md) · [Политика публикации](docs/ru/PUBLICATION_POLICY.md) · [План развития](docs/ru/ROADMAP.md) · [Roadmap (EN)](docs/ROADMAP.md) · [Участие в проекте](CONTRIBUTING.ru.md)
 
 Ядро распространяется по MIT. Отдельные компоненты, включая Make Feature, имеют собственные сведения об авторах и лицензиях. См. [политику публикации](docs/PUBLICATION_POLICY.md). Проект не является официальным дистрибутивом Codex, Claude Code или Agent Skills.
 
 **Права на распространение:** см. [аудит происхождения (EN)](docs/PROVENANCE_AUDIT.md) и [реестр](provenance/skills.json). Владелец сообщил о разрешении ID1337 для текущих файлов Make Feature, QA Pack и графики. Их SHA256 закреплены в реестре, но независимая юридическая проверка **не заявляется**. Для нового релиза требуется отдельное согласование владельцем конкретного архива. Успешный CI не подтверждает права на публикацию.
-
-### Автоматизированная очередь GitHub Issues (эксперимент)
-
-Для последовательной разработки через Codex с одной управляющей командой доступен [Issue Orchestrator](docs/ISSUE_ORCHESTRATOR.md): приоритеты и зависимости Issues, сохранение состояния, утверждение макетов по SHA и проверка PR/CI перед слиянием. **Опционально, без фонового запуска моделей.**

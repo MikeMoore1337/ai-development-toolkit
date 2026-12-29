@@ -60,7 +60,7 @@ Manually curated Russian lexical hints live in [skill_routing_aliases.json](../f
 
 The JSON report distinguishes `coverage.catalog_total`, `coverage.curated_targets`, `coverage.uncovered_targets` and positive/negative cases by language in `coverage.languages`. Russian classification based on Cyrillic letters is a heuristic.
 
-The current curated corpus contains **104 target cases** for **all 82 declared skills**, with at least one positive and negative prompt for each target in **both Russian and English**. This is fixture *inventory coverage*, not independently measured semantic accuracy: the regression corpus and lexical alias hints were written together. Other paraphrases and mixed-intent requests are not automatically covered.
+The [curated set](../fixtures/skill_routing_cases.json) contains **120 cases** covering all **98 skills** in the [manifest](../MANIFEST.json). Each skill has positive and negative prompts in both English and Russian, for **480 prompts** in total. These counts measure catalog coverage. Authors developed the prompts and lexical hints together, so accuracy on new phrasings and mixed requests needs separate evaluation.
 
 `client_skill_selection = NOT_OBSERVED` and `client_effectiveness = NOT_TESTED` separate offline lexical fixtures from real Codex/ChatGPT/Claude behavior. Real client testing, independent holdout tasks, and end-to-end effectiveness still require evidence under [#141](https://github.com/MikeMoore1337/ai-development-toolkit/issues/141).
 

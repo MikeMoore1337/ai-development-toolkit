@@ -318,7 +318,7 @@
     {
       "source": "docs/ROADMAP.md",
       "translation": "docs/ru/ROADMAP.md",
-      "source_sha256": "a5a10578054429de1214fbd0c58933d47ef387d31c8489f0b352645619215fba"
+      "source_sha256": "c43a14fd82a5e7cc69ee3e4cf782fc77948cc896896024e8ca320c391d701261"
     },
     {
       "source": "docs/SECURITY_DEVSECOPS.md",
@@ -353,7 +353,7 @@
     {
       "source": "docs/SKILL_ROUTING_EVALS.md",
       "translation": "docs/ru/SKILL_ROUTING_EVALS.md",
-      "source_sha256": "e8a75474d4b27f35d8cfe2a21ceaf7f55fa9e868ebdd3339d1f9a4f2c3012cdc"
+      "source_sha256": "d8870ef33da833a0b63dc85157f5da00bcaab227e6101d684153d08da76d3141"
     },
     {
       "source": "docs/SKILLS_CATALOG.md",
