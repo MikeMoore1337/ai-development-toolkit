@@ -104,7 +104,15 @@ Run `python scripts/skill_routing_eval.py --holdout fixtures/skill_routing_untun
 
 The CLI lexical evaluator and the standalone Personal MCP emit a common, **advisory** `routing_decision` object without sharing a runtime or duplicating the skill inventory. Contract v1 fields: `schema_version`, `intent_mode`, `status`, `primary_profile`, `primary_skills`, `auxiliary_profiles`, `auxiliary_skills`, `excluded_clauses`, `evidence_basis`, `uncertainty`, `client_activation`, `execution`, `installation_performed`, and `project_files_changed`. A null `primary_profile` from lexical routing is intentional, not a missing activation. The MCP preserves its existing `profile` and `skills` response for compatibility; its profile suggestion is heuristic.
 
-`NO_POSITIVE_INTENT` and `INSUFFICIENT_EVIDENCE` are not installation permissions. Bounded prefix prohibitions are filtered before Personal MCP keyword matching. The ChatGPT bundled routing reference documents the same distinctions but is **not** an executable Python adapter, and no single shared routing algorithm is claimed. Runtime L4-L6 and semantic correctness remain NOT_OBSERVED / NOT_TESTED.
+`NO_POSITIVE_INTENT` and `INSUFFICIENT_EVIDENCE` grant no installation permission. The ChatGPT bundled reference documents the same distinctions. Neither that reference nor the CLI runs the MCP router. Runtime L4-L6 and semantic correctness remain NOT_OBSERVED / NOT_TESTED.
+
+### Project and Personal MCP (#596)
+
+With the same full `MANIFEST.json` and no explicit profile, both `toolkit_route_task` endpoints use the [Personal MCP router](../integrations/personal-mcp/adt-personal/mcp/adt_mcp.py) through the existing stage adapter. Compare `profile` and `routing_decision` directly. For example, “Skip SEO audit: check the REST API” selects `backend`. Personal alone accepts an explicit profile. A prohibited profile cannot override the remaining request.
+
+- Project retains `ADVISORY_ONLY`, role hints, `required_setup_policy` and skill objects with `skill`, `score` and `description`. The list now follows the selected profiles and can exceed five entries. Compare `skills[].skill` with Personal’s string list. Read `priority_skills` for the recommended order. Lexical scores and coverage diagnostics do not select profiles.
+- `task` accepts 1–12,000 characters in routing, `toolkit_prepare_stage` and Personal’s `toolkit_prepare_task`. The separate `stage` accepts 1–4,000. Blank input is invalid. Project search and both standalone coverage checks accept 1–500 characters. Longer tasks route in full with `skill_coverage.coverage = NOT_EVALUATED` and Project scores of zero.
+- Explicit prohibitions stay in `excluded_clauses` and apply to later stages even when their goals change. With only a prohibition, `NO_POSITIVE_INTENT` has no primary recommendation. The legacy `general` fallback is not evidence of a match. Only manifest-declared skills are readable. `external_controller` skips Toolkit guidance. Read-only audits and visual approval gates still apply.
 
 ### Evidence-supported selection vs raw lexical top-k
 

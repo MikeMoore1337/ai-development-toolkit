@@ -802,6 +802,16 @@
     "installation": "HOST_REVIEWED_ON_DEMAND_WITHIN_GRANTED_PERMISSIONS",
     "preference_field": "skills.design_originals"
   },
+  "mcp_routing": {
+    "issue": 596,
+    "decision_schema_version": 1,
+    "adapter": "integrations/personal-mcp/adt-personal/mcp/adt_mcp.py",
+    "task_max_chars": 12000,
+    "stage_max_chars": 4000,
+    "query_max_chars": 500,
+    "project_skills": "objects",
+    "personal_skills": "strings"
+  },
   "required_setup_policy": {
     "mode": "INSTALL_MISSING_FOR_CURRENT_TASK",
     "executor": "HOST_CLIENT",

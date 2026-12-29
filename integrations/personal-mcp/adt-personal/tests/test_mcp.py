@@ -299,6 +299,79 @@ class TestToolkitMCP(unittest.TestCase):
         exported = self.tk.route("Составь промпт для тестирования API")
         self.assertEqual("EXPORT_PROMPT", exported["routing_decision"]["intent_mode"])
 
+    def test_routing_limits_and_tail_exclusion_survive_a_full_stage(self):
+        schemas = {t['name']: t['inputSchema']['properties'] for t in process(
+            self.tk, {'jsonrpc':'2.0', 'id':1, 'method':'tools/list'})['result']['tools']}
+        tools = ('toolkit_route_task', 'toolkit_prepare_task', 'toolkit_prepare_stage')
+        for name in tools:
+            with self.subTest(tool=name):
+                args = {'stage':'Review API'} if name == 'toolkit_prepare_stage' else {}
+                for size in (499, 500, 501, 6000, 6001, 12000):
+                    result = dispatch(self.tk, name, dict(args, task='x' * (size - 7) + ' pytest'))
+                    if name != 'toolkit_prepare_stage':
+                        self.assertEqual('qa-python', result.get('profile', result.get('primary_profile')))
+                for bad in ('x' * 12001, '', '  ', 1, None):
+                    with self.assertRaises(ToolkitError):
+                        dispatch(self.tk, name, dict(args, task=bad))
+                self.assertEqual(12000, schemas[name]['task']['maxLength'])
+        self.assertEqual(6000, schemas['toolkit_model_review_checkpoint']['task']['maxLength'])
+        self.assertEqual(4000, schemas['toolkit_prepare_stage']['stage']['maxLength'])
+        self.assertEqual(500, schemas['toolkit_assess_skill_coverage']['query']['maxLength'])
+        self.tk.assess_skill_coverage('x' * 500)
+        with self.assertRaises(ToolkitError):
+            self.tk.assess_skill_coverage('x' * 501)
+        with self.assertRaises(ToolkitError):
+            self.tk.prepare_stage('Review API', 'x' * 4001)
+
+        # The inherited clause alone exceeds the space left by a 4,000 character stage.
+        task = 'Review API; skip '.ljust(11989, 'z') + ' api-design'
+        self.assertEqual(12000, len(task))
+        route = self.tk.route(task)
+        self.assertNotIn('api-design', route['skills'])
+        self.assertEqual('NOT_EVALUATED', route['skill_coverage']['coverage'])
+        self.assertNotIn('api-design', self.tk.prepare_task(task)['selected_skills'])
+        stage = self.tk.prepare_stage(task, 'x' * 3996 + ' API', requested_skills=['api-design'])
+        self.assertEqual('backend', stage['stage_profile'])
+        self.assertEqual(['api-design'], stage['excluded_skills'])
+        self.assertFalse(stage['loaded_skills'])
+        self.assertNotIn('api-design', stage['suggested_skills'] + stage['candidate_skills'])
+
+    def test_routing_exclusions_apply_to_profiles_and_later_stages(self):
+        task = 'Skip qa-python; implement API and add pytest tests'
+        route = self.tk.route(task)
+        self.assertEqual('backend', route['profile'])
+        self.assertNotIn('qa-python', route['secondary_profiles'])
+        self.assertNotIn('qa-python', route['routing_decision']['auxiliary_profiles'])
+        self.assertNotIn('pytest-test-design', route['priority_skills'])
+        self.assertEqual('frontend', self.tk.route('Skip frontend-performance; implement frontend')['profile'])
+        self.assertEqual('backend', self.tk.route('Skip seo-audit; review API', profile='seo-audit')['profile'])
+        explicit = self.tk.route('Skip api-design; implement API', profile='backend')
+        self.assertEqual('EXPLICIT_PROFILE', explicit['routing_decision']['evidence_basis'])
+        self.assertNotIn('api-design', explicit['skills'] + explicit['skill_coverage']['candidates'])
+        for task in ('Skip seo-audit; review API', 'Не нужен SEO-аудит: проверь REST API'):
+            stage = self.tk.prepare_stage(task, 'Review SEO', requested_skills=['seo-audit'])
+            self.assertNotEqual('seo-audit', stage['stage_profile'])
+            self.assertEqual(['seo-audit'], stage['excluded_skills'])
+            self.assertFalse(stage['loaded_skills'])
+            self.assertNotIn('seo-audit', stage['candidate_skills'] + stage['suggested_skills'])
+        stage = self.tk.prepare_stage('Review API', 'Review SEO', excluded_skills=['seo-audit'])
+        self.assertNotEqual('seo-audit', stage['stage_profile'])
+        self.assertFalse(stage['loaded_skills'])
+        only = self.tk.prepare_stage('Skip seo-audit', 'Implement API')
+        self.assertIsNone(only['stage_profile'])
+        self.assertFalse(only['loaded_skills'] + only['candidate_skills'] + only['suggested_skills'])
+
+    def test_routing_does_not_discover_undeclared_directories(self):
+        folder = self.path / '.agents/skills/unmanaged'
+        folder.mkdir()
+        (folder / 'SKILL.md').write_text('UNMANAGED', encoding='utf-8')
+        tk = Toolkit(self.path)
+        with self.assertRaises(ToolkitError):
+            tk.read('skill', 'unmanaged')
+        stage = tk.prepare_stage('Review API', 'Review API', requested_skills=['unmanaged'])
+        self.assertEqual([], stage['loaded_skills'])
+        self.assertEqual('UNKNOWN_SKILL', stage['load_errors'][0]['error_type'])
+
     def test_prompt_and_seo_intent_routing(self):
         cases = (
             ('Сделай хороший промпт для Codex из черновика', 'prompt-refinement'),
