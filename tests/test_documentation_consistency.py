@@ -54,6 +54,23 @@ class DocumentationConsistencyTests(unittest.TestCase):
     def test_real_docs(self):
         self.check()
 
+    def test_routing_inventory_in_both_languages(self):
+        cases = json.loads((ROOT / "fixtures/skill_routing_cases.json").read_text(encoding="utf-8"))["cases"]
+        declared = set(self.manifest["core_skills"] + self.manifest.get("extension_skills", []))
+        for pack in self.manifest["extension_packs"].values():
+            declared.update(pack["skills"])
+        self.assertEqual(declared, {case["target"] for case in cases})
+        prompts = sum(len(case["positive"]) + len(case["negative"]) for case in cases)
+        for folder, labels in (("docs", ("cases", "skills", "prompts")),
+                               ("docs/ru", ("сценариев", "навыков", "запросов"))):
+            with self.subTest(folder=folder):
+                lines = (ROOT / folder / "SKILL_ROUTING_EVALS.md").read_text(encoding="utf-8").splitlines()
+                inventory = [line for line in lines
+                             if "fixtures/skill_routing_cases.json)" in line and "MANIFEST.json)" in line]
+                self.assertEqual(len(inventory), 1)
+                for count, label in zip((len(cases), len(declared), prompts), labels):
+                    self.assertIn(f"**{count} {label}**", inventory[0])
+
     def test_stale_badge(self):
         self.replace("README.md", "badge/skills-98-", "badge/skills-51-")
         self.check("DOC001")
@@ -63,13 +80,13 @@ class DocumentationConsistencyTests(unittest.TestCase):
         self.check("DOC001")
 
     def test_table_cell_missing(self):
-        self.replace("README.md", "Five copy-ready requests and honest limits for each AI client |",
-                     "Five copy-ready requests and honest limits for each AI client | Extra |")
+        self.replace("README.md", "| Starting request | Relevant path | Check before calling it done |",
+                     "| Starting request | Relevant path |")
         self.check("DOC002")
 
     def test_table_cell_extra(self):
-        self.replace("README.md", "Read relevant guidance before proposing changes; no Toolkit installation required just to use the reference |",
-                     "Read relevant guidance before proposing changes; no Toolkit installation required just to use the reference | Extra |")
+        self.replace("README.md", "| Starting request | Relevant path | Check before calling it done |",
+                     "| Starting request | Relevant path | Check before calling it done | Extra |")
         self.check("DOC002")
 
     def test_unknown_profile_in_readme(self):

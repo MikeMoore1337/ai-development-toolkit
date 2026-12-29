@@ -170,6 +170,7 @@ def _tool_defs() -> list[dict]:
         {"name": "toolkit_route_task", "description": "Return an advisory profile and matching skill suggestions for a task.",
          "inputSchema": {"type": "object", "properties": {
              "task": {**adapter.TASK_SCHEMA, "description": "Task description"},
+             "explain": adapter.EXPLAIN_SCHEMA,
              "external_controller": string("Explicitly selected original external controller; do not add Toolkit guidance")},
                          "required": ["task"], "additionalProperties": False},
          "annotations": {"readOnlyHint": True}},
@@ -510,13 +511,14 @@ def invoke(tool: str, args: dict) -> dict:
             raise ValueError("Only skill references/ are readable")
         adapter = _stage_adapter()
         try:
-            toolkit = adapter.Toolkit(ROOT)
+            toolkit = adapter.Toolkit(ROOT, project_adapter=True)
             declared = _sources()
             toolkit.skills = {name: path for name, path in toolkit.skills.items()
                               if name in declared and toolkit.source / path == declared[name] / "SKILL.md"}
             if tool == "toolkit_route_task":
                 task = args.get("task")
-                route = toolkit.route(task, external_controller=args.get("external_controller", ""))
+                route = toolkit.route(task, external_controller=args.get("external_controller", ""),
+                                      explain=args.get("explain", False))
                 if route.get("status") == "NATIVE_UPSTREAM_PASSTHROUGH":
                     return route
                 return _project_route(task, route,

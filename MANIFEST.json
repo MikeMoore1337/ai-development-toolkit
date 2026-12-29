@@ -805,6 +805,15 @@
   "mcp_routing": {
     "issue": 596,
     "decision_schema_version": 1,
+    "diagnostics": {
+      "schema_version": 1,
+      "explanation": "diagnostics.explanation",
+      "doctor_flag": "--explain",
+      "mcp_parameter": "explain",
+      "shared_tools": ["toolkit_route_task", "toolkit_prepare_stage"],
+      "personal_only": ["toolkit_prepare_task"],
+      "environment_only": "toolkit_info"
+    },
     "prepare_task_decision": "routing_decision",
     "export_prompt_profile": "prompt-refinement",
     "review_only_priority": "code-review",

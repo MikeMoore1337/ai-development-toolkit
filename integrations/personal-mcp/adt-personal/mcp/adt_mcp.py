@@ -24,6 +24,7 @@ STAGE_LIMIT = 4000
 COVERAGE_LIMIT = 500
 TASK_SCHEMA = {'type': 'string', 'minLength': 1, 'maxLength': TASK_LIMIT, 'pattern': r'\S'}
 QUERY_SCHEMA = {'type': 'string', 'minLength': 1, 'maxLength': COVERAGE_LIMIT, 'pattern': r'\S'}
+EXPLAIN_SCHEMA = {'type': 'boolean', 'description': 'Include decision and local source evidence in diagnostics.'}
 
 # Routing guidance only; the toolkit manifest remains the source of truth.
 ROUTES: tuple[tuple[str, tuple[str, ...]], ...] = (
@@ -472,7 +473,8 @@ def _validate_external_controller(value: str) -> str:
 
 
 class Toolkit:
-    def __init__(self, source: Path):
+    def __init__(self, source: Path, *, project_adapter: bool = False):
+        self.project_adapter = project_adapter
         self.source = source.expanduser().resolve(strict=True)
         if not self.source.is_dir():
             raise ToolkitError('Source must be a directory')
@@ -492,26 +494,30 @@ class Toolkit:
 
     def _source_revision(self) -> tuple[str, str]:
         """Report actual local Git HEAD, never fabricate a version from MANIFEST.json."""
-        if not (self.source / '.git').exists() or not shutil.which('git'):
+        marker = self.source / '.git'
+        if (not marker.exists() or marker.is_symlink() or not shutil.which('git')
+                or (hasattr(marker, 'is_junction') and marker.is_junction())):
             return 'UNAVAILABLE', 'UNKNOWN'
+        # Ignore the calling project's Git environment (including index and tracing).
+        env = {k: v for k, v in os.environ.items() if not k.upper().startswith('GIT_')}
+        env.update(GIT_OPTIONAL_LOCKS='0', GIT_NO_LAZY_FETCH='1', GIT_ALLOW_PROTOCOL='')
+        git = ['git', '-c', 'core.fsmonitor=false', '-C', str(self.source)]
         try:
             rev = subprocess.run(
-                ['git', '-C', str(self.source), 'rev-parse', '--verify', 'HEAD^{commit}'],
-                capture_output=True, text=True, timeout=4, check=False,
-                env={**os.environ, 'GIT_OPTIONAL_LOCKS': '0'},
+                [*git, 'rev-parse', '--show-toplevel', '--verify', 'HEAD^{commit}'],
+                capture_output=True, timeout=4, check=True, env=env,
             )
-            sha = rev.stdout.strip()
-            if rev.returncode != 0 or not re.fullmatch(r'[0-9a-fA-F]{40}|[0-9a-fA-F]{64}', sha):
+            top, sha = rev.stdout.decode('utf-8').splitlines()
+            if Path(top).resolve() != self.source or not re.fullmatch(r'[0-9a-fA-F]{40}|[0-9a-fA-F]{64}', sha):
                 return 'UNAVAILABLE', 'UNKNOWN'
             status = subprocess.run(
-                ['git', '-C', str(self.source), 'status', '--porcelain', '--untracked-files=no'],
-                capture_output=True, text=True, timeout=4, check=False,
-                env={**os.environ, 'GIT_OPTIONAL_LOCKS': '0'},
+                [*git, 'status', '--porcelain', '--untracked-files=no'],
+                capture_output=True, timeout=4, check=False, env=env,
             )
             state = ('UNKNOWN' if status.returncode else
                      'MODIFIED_TRACKED' if status.stdout.strip() else 'CLEAN_TRACKED')
             return sha.lower(), state
-        except (OSError, subprocess.TimeoutExpired):
+        except (OSError, ValueError, subprocess.SubprocessError):
             return 'UNAVAILABLE', 'UNKNOWN'
 
     def _safe_file(self, relative: str) -> Path:
@@ -558,17 +564,18 @@ class Toolkit:
     def diagnostic(self, *, loaded_skills: list[str] | None = None) -> dict[str, Any]:
         """Local-source evidence only; never attest to host-client activation."""
         observed = [] if loaded_skills is None else list(dict.fromkeys(loaded_skills))
+        version = 'UNVERSIONED_SCRIPT' if self.project_adapter else VERSION
         return {
             'schema_version': 1,
-            'adapter': 'PERSONAL_MCP',
-            'adapter_version': VERSION,
+            'adapter': 'PROJECT_MCP' if self.project_adapter else 'PERSONAL_MCP',
+            'adapter_version': version,
             'toolkit_version': self.manifest.get('version', 'NOT_VERIFIED'),
             'source_sha': self.source_revision,
             'source_worktree': self.working_tree_status,
             # These are distinct identities. This stdio process has no access to
             # ChatGPT installation state or GitHub release status.
             'version_boundaries': {
-                'running_mcp_adapter': VERSION,
+                'running_mcp_adapter': version,
                 'toolkit_checkout_manifest': self.manifest.get('version', 'NOT_VERIFIED'),
                 'toolkit_checkout_sha': self.source_revision,
                 'published_github_release': 'NOT_VERIFIED',
@@ -579,6 +586,9 @@ class Toolkit:
                 'chatgpt_plugin_auto_upgrade': False,
             },
             'loaded_skills': observed,
+            'source_manifest': 'READ',
+            'installation_status': 'NOT_VERIFIED',
+            'installation_performed': False,
             'loaded_skill_evidence': ('RETURNED_LOCAL_GUIDANCE' if observed else
                                       'NO_GUIDANCE_RETURNED_BY_THIS_CALL'),
             'fallback': 'NONE',
@@ -702,9 +712,9 @@ class Toolkit:
                 'offset':offset,'total_chars':len(content),'truncated':offset+limit < len(content),
                 'provenance':'LOCAL_SOURCE_GUIDANCE_ONLY'}
 
-    def _native_passthrough(self, external_controller: str) -> dict[str, Any]:
+    def _native_passthrough(self, external_controller: str, explain: bool) -> dict[str, Any]:
         """Explicit native control: never load or suggest Toolkit controllers."""
-        return {
+        result = {
             'status': 'NATIVE_UPSTREAM_PASSTHROUGH',
             'controller': external_controller,
             'controller_source': 'CLIENT_REPORTED_NOT_INDEPENDENTLY_VERIFIED',
@@ -727,6 +737,14 @@ class Toolkit:
                 'Only if separately requested, read focused Toolkit reference guidance without transferring control.',
             ],
         }
+        if explain:
+            result['diagnostics'] = self.diagnostic()
+            result['diagnostics']['explanation'] = {
+                'status': result['status'], 'profile': None, 'mode': result['status'],
+                'reason': 'The client selected an external controller. Toolkit routing was skipped.',
+                'setup_status': result['required_setup']['status'],
+            }
+        return result
 
     def guide(self, name: str = 'AGENT_START.ru.md', offset: int = 0, limit: int = 16000) -> dict[str, Any]:
         if name not in ('AGENT_START.ru.md', 'AGENT_START.md', 'AGENTS.md'):
@@ -764,7 +782,7 @@ class Toolkit:
                      existing_roles: list[str] | None = None, profile: str = '',
                      max_skills: int = 3,
                      proactive_model_advice: bool = False,
-                     external_controller: str = '') -> dict[str, Any]:
+                     external_controller: str = '', *, explain: bool = False) -> dict[str, Any]:
         """Load narrow task guidance by comparing inventories supplied by Codex.
 
         This does NOT scan or write the corporate workspace. An omitted inventory is
@@ -780,15 +798,17 @@ class Toolkit:
 
         _validate_task(task)
         external_controller = _validate_external_controller(external_controller)
+        if type(explain) is not bool:
+            raise ToolkitError('explain must be a boolean')
         if external_controller:
-            return self._native_passthrough(external_controller)
+            return self._native_passthrough(external_controller, explain)
         installed_skills, skill_inventory_status = inventory(existing_skills, 'existing_skills')
         installed_roles, role_inventory_status = inventory(existing_roles, 'existing_roles')
         if not isinstance(max_skills, int) or isinstance(max_skills, bool) or not 1 <= max_skills <= 8:
             raise ToolkitError('max_skills must be an integer between 1 and 8')
         if type(proactive_model_advice) is not bool:
             raise ToolkitError('proactive_model_advice must be a boolean opt-in')
-        routing = self.route(task, profile)
+        routing = self.route(task, profile, explain=explain)
         decision = routing['routing_decision']
         selected = routing['skills']
         # The legacy general fallback is descriptive. It cannot require an action.
@@ -850,7 +870,7 @@ class Toolkit:
             'model_tokens': 'NOT_MEASURED',
             'client_usefulness': 'NOT_TESTED',
         }
-        return {
+        result = {
             # Enabled ONLY by a caller using an explicit opt-in. No new model
             # tool invocation, provider discovery, persistent logging, or UI.
             **({'model_advisor': _model_review_hint(task)}
@@ -924,13 +944,21 @@ class Toolkit:
                  'FULFILL_REQUEST: follow the actionable request within its permissions.'),
             ],
         }
+        if explain:
+            why = routing['diagnostics']['explanation']
+            why['setup_status'] = result['required_setup']['status']
+            why['setup_skills'] = result['required_setup']['skills']
+            why['inventory'] = skill_inventory_status
+            why['deferred_skills'].update(dict.fromkeys(result['remaining_skills_to_consult'], 'BATCH_LIMIT'))
+            result['diagnostics']['explanation'] = why
+        return result
 
     def prepare_stage(self, task: str, stage: str, requested_skills: list[str] | None = None,
                       consulted_skills: dict[str, str] | None = None,
                       excluded_skills: list[str] | None = None, active_controller: str = '',
                       visual_approved: bool = False, max_skills: int = 3,
                       max_chars: int = 16000, candidate_offset: int = 0,
-                      external_controller: str = '') -> dict[str, Any]:
+                      external_controller: str = '', *, explain: bool = False) -> dict[str, Any]:
         """Route a client-described stage and return one bounded, read-only batch."""
         _validate_task(task)
         if not isinstance(stage, str) or not stage.strip() or len(stage) > STAGE_LIMIT:
@@ -963,13 +991,15 @@ class Toolkit:
             raise ToolkitError('consulted_skills must map up to 256 valid names to SHA256 digests')
 
         external_controller = _validate_external_controller(external_controller)
+        if type(explain) is not bool:
+            raise ToolkitError('explain must be a boolean')
         if external_controller:
-            return self._native_passthrough(external_controller)
+            return self._native_passthrough(external_controller, explain)
         # A stage has its own intent and length budget. Never append a potentially
         # 12,000-character prohibition to its text or reparse it as a new task.
-        base = self._route(task)
+        base = self._route(task, explain=explain)
         stage_route = self._route(stage, inherited=base['routing_decision']['excluded_clauses'],
-                                  excluded_skills=excluded_skills)
+                                  excluded_skills=excluded_skills, explain=explain)
         exclusions = stage_route['routing_decision']['excluded_clauses']
         forbidden = set(excluded_skills) | _excluded_names(exclusions, set(self.skills) | set(requested_skills or []))
         no_intent = any(r['routing_decision']['status'] == 'NO_POSITIVE_INTENT' for r in (base, stage_route))
@@ -984,6 +1014,7 @@ class Toolkit:
         selected = list(dict.fromkeys(requested_skills if requested_skills is not None else
                                       stage_route['routing_decision']['primary_skills']))
         blocked, conflicts, errors, loaded, skipped, deferred = [], [], [], [], [], []
+        deferrals = {}
         controller = active_controller
         visual_gate = 'NOT_REQUIRED_BY_ROUTER'
         if base['visual_phase'] != 'none':
@@ -1000,6 +1031,7 @@ class Toolkit:
                 continue
             if visual_gate == 'APPROVAL_REQUIRED' and name not in base['skills']:
                 deferred.append(name)
+                deferrals[name] = visual_gate
                 continue
             if name not in self.skills:
                 errors.append({'name': name, 'error_type': 'UNKNOWN_SKILL'})
@@ -1021,6 +1053,7 @@ class Toolkit:
                 budget -= len(item['content'])
             else:
                 deferred.append(name)
+                deferrals[name] = 'CHARACTER_LIMIT'
         next_step = ('RESOLVE_BLOCKERS' if errors or conflicts or
                      (visual_gate == 'APPROVAL_REQUIRED' and deferred) else
                      'COMPLETE_TRUNCATED_GUIDANCE' if any(row['truncated'] for row in loaded) else
@@ -1040,7 +1073,7 @@ class Toolkit:
                 candidates.append(name)
                 seen_candidates.add(name)
         candidate_end = min(candidate_offset + 8, len(candidates))
-        return {
+        result = {
             'stage_profile': None if no_intent else stage_route['routing_decision']['primary_profile'],
             'review_only': review_only,
             'candidate_skills': candidates[candidate_offset:candidate_end],
@@ -1077,6 +1110,29 @@ class Toolkit:
                 'Reading guidance does not install or activate a native skill or start an agent.',
             ],
         }
+        if explain:
+            why = stage_route['diagnostics']['explanation']
+            if no_intent:
+                why.update(status='NO_POSITIVE_INTENT', reason='No actionable request remains for this stage.',
+                           secondary_profiles=[], setup_restriction='NO_POSITIVE_INTENT',
+                           priority_basis='NOT_EVALUATED', deferred_profiles=[])
+            elif base['routing_decision']['setup_restriction']:
+                why['setup_restriction'] = base['routing_decision']['setup_restriction']
+            why.update(profile=result['stage_profile'],
+                       priority_skills=result['suggested_skills'] if result['stage_profile'] else [],
+                       selection_basis=result['selection_basis'], visual_gate=visual_gate,
+                       excluded_clause_count=len(exclusions))
+            for name in sorted((forbidden | set(blocked)) & self.skills.keys()):
+                why['excluded_skills'][name] = (
+                    'CLIENT_EXCLUSION' if name in excluded_skills else
+                    'EXPLICIT_PROHIBITION' if name in forbidden else
+                    'NO_POSITIVE_INTENT' if no_intent else
+                    'EXPORT_PROMPT' if export_only else 'REVIEW_ONLY' if review_only else 'NOT_VERIFIED')
+            why['excluded_skills'].update(dict.fromkeys(conflicts, 'CONTROLLER_CONFLICT'))
+            why['deferred_skills'] = {k: v for k, v in deferrals.items() if k in self.skills}
+            result['diagnostics'] = self.diagnostic(loaded_skills=[row['name'] for row in loaded])
+            result['diagnostics']['explanation'] = why
+        return result
 
     def assess_skill_coverage(self, query: str) -> dict[str, Any]:
         """Conservative local evidence, never proof of semantic coverage.
@@ -1150,14 +1206,16 @@ class Toolkit:
         }
 
     def route(self, task: str, profile: str = '',
-              external_controller: str = '') -> dict[str, Any]:
+              external_controller: str = '', *, explain: bool = False) -> dict[str, Any]:
         _validate_task(task)
         if not isinstance(profile, str):
             raise ToolkitError('profile must be a string')
         external_controller = _validate_external_controller(external_controller)
+        if type(explain) is not bool:
+            raise ToolkitError('explain must be a boolean')
         if external_controller:
-            return self._native_passthrough(external_controller)
-        route = self._route(task, profile)
+            return self._native_passthrough(external_controller, explain)
+        route = self._route(task, profile, explain=explain)
         if len(task) > COVERAGE_LIMIT:
             coverage = {'coverage': 'NOT_EVALUATED', 'evidence': 'query_exceeds_coverage_limit',
                         'external_skill_install': 'NOT_AUTHORIZED', 'client_activation': 'NOT_OBSERVED',
@@ -1170,7 +1228,7 @@ class Toolkit:
         return {**route, 'skill_coverage': coverage}
 
     def _route(self, task: str, profile: str = '', *, inherited: list[str] | None = None,
-               excluded_skills: list[str] | None = None) -> dict[str, Any]:
+               excluded_skills: list[str] | None = None, explain: bool = False) -> dict[str, Any]:
         """Select guidance from validated input, independently of short lexical coverage."""
         actionable_task, excluded_clauses = _split_explicit_prohibitions(task)
         excluded_clauses = (inherited or []) + excluded_clauses
@@ -1211,11 +1269,14 @@ class Toolkit:
         visual_phase = 'none'
         if profile:
             chosen = profile
+            reason = 'The caller explicitly selected this profile.'
             matched = ['explicit-profile']
             if chosen == 'ui-orchestra':
                 visual_phase = phase
         else:
             chosen = next(iter(matches), 'general')
+            reason = ('The request asks for a prompt to use elsewhere.' if explicit_prompt else
+                      f'The first matching rule was {chosen}.')
             building = has_build_intent(text)
             engineering = [name for name in ('fullstack', 'backend', 'frontend') if name in matches]
             qa = [name for name in matches if name in QA_PROFILES]
@@ -1223,10 +1284,12 @@ class Toolkit:
             specific_qa = next((name for name in qa if name != 'qa-core'), qa[0] if qa else '')
             if review_only:
                 chosen = 'general'
+                reason = 'Read-only review takes priority over implementation.'
                 if specific_qa:
                     secondary.append(specific_qa)
             elif phase != 'none' and 'ui-orchestra' in available:
                 chosen = 'ui-orchestra'
+                reason = 'The visual phase takes priority over implementation.'
                 visual_phase = phase
                 deferred = engineering + ([specific_qa] if specific_qa else [])
                 deferred = list(dict.fromkeys(x for x in deferred if x != 'ui-orchestra'))
@@ -1243,21 +1306,26 @@ class Toolkit:
                 # An API mention inside a documentation-only request is not
                 # sufficient evidence to eagerly load backend engineering.
                 chosen = 'docs-technical'
+                reason = 'The requested change is to documentation.'
             elif building and engineering:
                 if ('fullstack' in available and
                     ('fullstack' in matches or ('backend' in matches and 'frontend' in matches))):
                     chosen = 'fullstack'
                 else:
                     chosen = engineering[0]
+                reason = f'The implementation request matched the {chosen} engineering route.'
                 if specific_qa and specific_qa != chosen:
                     secondary.append(specific_qa)
+                    reason += f' The {specific_qa} checks are secondary.'
             elif building and chosen in QA_PROFILES and 'codex-feature' in matches and not engineering:
                 # E.g. "Реализуй функцию и покрой её тестами" - implementation + QA.
                 chosen = 'codex-feature'
+                reason = 'The request combines a feature change with tests.'
                 if specific_qa:
                     secondary.append(specific_qa)
             elif chosen in QA_PROFILES and specific_qa:
                 chosen = specific_qa
+                reason = f'The highest priority QA match was {chosen}.'
             elif chosen == 'ui-orchestra' and 'qa-ui' in matches:
                 secondary.append('qa-ui')
             matched = matches.get(chosen, ['visual-design-gate'] if visual_phase != 'none' else [])
@@ -1292,6 +1360,8 @@ class Toolkit:
             for name in PRIORITY_SKILLS.get(item, ()):
                 if name in selected and name not in priority:
                     priority.append(name)
+        priority_basis = ('REVIEW_FIRST' if review_only and 'code-review' in priority else
+                          'PROFILE_PRIORITY' if priority else 'PROFILE_ORDER')
         if not priority:
             priority = selected[:4]
         intent_mode = 'EXPORT_PROMPT' if explicit_prompt else 'FULFILL_REQUEST'
@@ -1319,7 +1389,7 @@ class Toolkit:
             'installation_performed': False,
             'project_files_changed': False,
         }
-        return {
+        result = {
             'profile': chosen, 'secondary_profiles': profiles[1:], 'profiles': profiles,
             'matched_profiles': list(matches),
             'routing_decision': routing_decision,
@@ -1349,6 +1419,36 @@ class Toolkit:
             'source': 'LOCAL_TOOLKIT_MANIFEST',
             'source_revision': self.source_revision,
         }
+        if explain:
+            # Use only router decisions and catalog identifiers. Matches and clauses may contain user text.
+            if route_status == 'NO_POSITIVE_INTENT':
+                reason = 'Only prohibitions remain. Ask for the intended task.'
+            elif route_status == 'INSUFFICIENT_EVIDENCE':
+                reason = 'No supported rule matched. The fallback is descriptive only.'
+            excluded = dict.fromkeys(sorted(forbidden & self.skills.keys()), 'EXPLICIT_PROHIBITION')
+            excluded.update(dict.fromkeys(dropped_controllers, 'CONTROLLER_CONFLICT'))
+            if review_only:
+                for name in self.profiles.get('general', []):
+                    if name in self.skills and name not in selected:
+                        excluded.setdefault(name, 'REVIEW_ONLY')
+            later = {name: 'VISUAL_PHASE' for item in deferred for name in self.profiles[item]
+                     if name in self.skills and name not in selected and name not in excluded}
+            result['diagnostics'] = self.diagnostic()
+            result['diagnostics']['explanation'] = {
+                'profile': routing_decision['primary_profile'], 'mode': intent_mode,
+                'status': route_status, 'evidence_basis': routing_decision['evidence_basis'],
+                'matched_profiles': result['matched_profiles'] if not profile else [],
+                'reason': reason, 'secondary_profiles': result['secondary_profiles'],
+                'priority_skills': routing_decision['primary_skills'] + routing_decision['auxiliary_skills'],
+                'priority_basis': priority_basis if routing_decision['primary_profile'] else 'NOT_EVALUATED',
+                'excluded_clause_count': len(excluded_clauses), 'excluded_skills': excluded,
+                'excluded_profiles': sorted(forbidden & self.profiles.keys()),
+                'exclusion_evidence': ('NOT_VERIFIED' if excluded_clauses and not forbidden else
+                                       'CATALOG_MATCH' if forbidden else 'NONE'),
+                'deferred_profiles': deferred, 'deferred_skills': later, 'visual_phase': visual_phase,
+                'setup_restriction': restriction,
+            }
+        return result
 
 def _host_orchestration_tool(tk: Toolkit, name: str, args: dict[str, Any]) -> dict[str, Any]:
     """Invoke vetted local read-only contract, never a Codex session tool.
@@ -1424,7 +1524,8 @@ TOOLS: list[dict[str, Any]] = [
     {'name':'toolkit_catalog','description':'List available real Toolkit skills, roles or profiles (read-only).',
      'inputSchema':{'type':'object','properties':{'kind':{'type':'string','enum':['skills','roles','profiles']},'query':{'type':'string'}},'required':['kind'],'additionalProperties':False}},
     {'name':'toolkit_route_task','description':'Select primary and secondary Toolkit profiles for natural-language software engineering and QA tasks. Returns priority skills to read first; selection is heuristic, not model inference.',
-     'inputSchema':{'type':'object','properties':{'task':TASK_SCHEMA,'profile':{'type':'string','description':'Optional explicit manifest profile'},
+     'inputSchema':{'type':'object','properties':{'task':TASK_SCHEMA,'explain':EXPLAIN_SCHEMA,
+         'profile':{'type':'string','description':'Optional explicit manifest profile'},
          'external_controller':{'type':'string','maxLength':128,'description':'User-selected original third-party controller; skip Toolkit routing.'}},'required':['task'],'additionalProperties':False}},
     {'name':'toolkit_assess_skill_coverage',
      'description':'Read-only local lexical skill coverage advisory: exact local / ambiguous / missing. Never searches external sources or installs skills.',
@@ -1450,7 +1551,7 @@ TOOLS: list[dict[str, Any]] = [
          'additionalProperties':False}},
     {'name':'toolkit_prepare_task','description':'For a Codex task, compare client-reported existing skill/role names with relevant Toolkit guidance and return only needed skill and role contents. No project scans, copies, installation or agent spawning (read-only).',
      'inputSchema':{'type':'object','properties':{
-         'task':TASK_SCHEMA,'existing_skills':{'type':'array','items':{'type':'string'},'maxItems':256},
+         'task':TASK_SCHEMA,'explain':EXPLAIN_SCHEMA,'existing_skills':{'type':'array','items':{'type':'string'},'maxItems':256},
          'existing_roles':{'type':'array','items':{'type':'string'},'maxItems':256},
          'profile':{'type':'string'},'external_controller':{'type':'string','maxLength':128,
              'description':'Active original third-party controller; no Toolkit skills/roles or setup.'},
@@ -1461,7 +1562,7 @@ TOOLS: list[dict[str, Any]] = [
          'required':['task'],'additionalProperties':False}},
     {'name':'toolkit_prepare_stage','description':'Reassess one task stage and return a bounded batch of client-selected or heuristic-primary skill guidance. Client retains state; guidance only, with no installation.',
      'inputSchema':{'type':'object','properties':{
-         'task':TASK_SCHEMA,
+         'task':TASK_SCHEMA,'explain':EXPLAIN_SCHEMA,
          'stage':{'type':'string','minLength':1,'maxLength':STAGE_LIMIT,'pattern':r'\S'},
          'requested_skills':{'type':'array','maxItems':8,'items':{'type':'string'}},
          'consulted_skills':{'type':'object','maxProperties':256,'additionalProperties':{'type':'string'},
@@ -1684,7 +1785,7 @@ def dispatch(tk: Toolkit, name: str, args: dict[str, Any]) -> dict[str, Any]:
         return tk.catalog(args.get('kind', ''), args.get('query', ''))
     if name == 'toolkit_route_task':
         return tk.route(args.get('task', ''), args.get('profile', ''),
-                        args.get('external_controller', ''))
+                        args.get('external_controller', ''), explain=args.get('explain', False))
     if name == 'toolkit_assess_skill_coverage':
         return tk.assess_skill_coverage(args.get('query', ''))
     if name == 'toolkit_discover_external_skill_candidates':
@@ -1698,7 +1799,7 @@ def dispatch(tk: Toolkit, name: str, args: dict[str, Any]) -> dict[str, Any]:
         return tk.prepare_task(args.get('task',''), args.get('existing_skills'),
                                args.get('existing_roles'), args.get('profile',''), args.get('max_skills',3),
                                args.get('proactive_model_advice', False),
-                               args.get('external_controller', ''))
+                               args.get('external_controller', ''), explain=args.get('explain', False))
     if name == 'toolkit_prepare_stage':
         allowed = next(tool['inputSchema']['properties'] for tool in TOOLS
                        if tool['name'] == 'toolkit_prepare_stage')
@@ -1709,7 +1810,7 @@ def dispatch(tk: Toolkit, name: str, args: dict[str, Any]) -> dict[str, Any]:
                                 args.get('excluded_skills'), args.get('active_controller', ''),
                                 args.get('visual_approved', False), args.get('max_skills', 3),
                                 args.get('max_chars', 16000), args.get('candidate_offset', 0),
-                                args.get('external_controller', ''))
+                                args.get('external_controller', ''), explain=args.get('explain', False))
     if name == 'toolkit_get_reference':
         return tk.reference(args.get('skill',''),args.get('path',''),args.get('offset',0),args.get('limit',16000))
     if name == 'toolkit_get_guide':

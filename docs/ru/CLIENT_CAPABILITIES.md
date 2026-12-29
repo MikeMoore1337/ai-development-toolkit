@@ -56,11 +56,35 @@ L1-L3 не доказывают L4-L6. Исторические испытани
 
 ## Диагностика источников и фактического чтения (Issue #274)
 
-Существующие read-only команды `toolkit_info`, `toolkit_prepare_task` и `adt.py doctor --json` возвращают `diagnostics` (схема v1): `adapter`, `adapter_version`, `toolkit_version`, `source_sha`, `source_worktree`, `loaded_skills`, `loaded_skill_evidence`, `fallback`, `l4_client_discovery`, `l5_client_invocation`, `l6_client_benefit`, `client_activation`, `target_execution`, `project_files_changed`.
+Существующие read-only команды `toolkit_info`, `toolkit_prepare_task` и `adt.py --json doctor` возвращают `diagnostics` (схема v1): `adapter`, `adapter_version`, `toolkit_version`, `source_sha`, `source_worktree`, `loaded_skills`, `loaded_skill_evidence`, `fallback`, `l4_client_discovery`, `l5_client_invocation`, `l6_client_benefit`, `client_activation`, `target_execution`, `project_files_changed`.
 
 `loaded_skills` содержит только те инструкции, которые команда **действительно прочитала и вернула** в своём ответе. `toolkit_info` и `doctor` не возвращают тексты навыков и поэтому показывают `[]`. У `toolkit_prepare_task` значение `RETURNED_LOCAL_GUIDANCE` подтверждает только чтение исходников, **не** автоматическую активацию навыка в клиенте и не эффективность. Отсутствующий SHA остаётся `UNAVAILABLE` (MCP) или `NOT_VERIFIED` (CLI). У CLI нет отдельной версии пакета, поэтому его `adapter_version = UNVERSIONED_SCRIPT`.
 
 ChatGPT-плагин использует те же названия признаков в инструкциях, но не исполняет код Python, не получает доступ к ПК сам по себе и не выдаёт неизвестную версию за проверенную. Бандл-фолбэк можно указать, только когда он наблюдался; в остальных случаях — `NOT_VERIFIED`. Новый контракт не повышает уровень L4-L6 ни у одного клиента.
+
+### Почему выбраны эти навыки? (#601)
+
+Запустите команды из папки исходников Toolkit. Замените `PROJECT` на путь к существующему проекту.
+
+```bash
+python scripts/adt.py doctor --target PROJECT
+python scripts/adt.py doctor --target PROJECT --profile backend --explain
+python scripts/adt.py --json doctor --target PROJECT --task qa
+```
+
+Первая команда проверяет окружение. Вторая показывает явный выбор `EXPLICIT_PROFILE`. Третья объясняет локальную эвристику для категории `qa` в `diagnostics.explanation`. Если из признаков проекта есть только `pytest.ini`, она предложит `qa-python`. CLI принимает категории задач и перечисляет навыки в порядке манифеста. Приоритеты и исключения MCP ему недоступны. Целостность файлов сама по себе не подтверждает, что клиент обнаружил или запустил навык.
+
+В обоих MCP передайте следующие аргументы в `toolkit_route_task`. Для `toolkit_prepare_stage` добавьте строку `stage` с описанием этапа.
+
+```json
+{"task":"Не нужен seo-audit: проверь REST API","explain":true}
+```
+
+В `diagnostics.explanation` видны профиль `backend`, режим `FULFILL_REQUEST`, первый навык `api-design` и исключённый по запрету `seo-audit` (`EXPLICIT_PROHIBITION`). Для этапа указаны его выбор, ограничения по согласованию и объёму, конфликты. Для передачи результата используйте это пояснение. Прежние поля маршрутизации, включая `routing_decision.excluded_clauses`, могут содержать исходный текст.
+
+Только Personal MCP принимает `profile` при маршрутизации и предоставляет `toolkit_prepare_task`. Пример аргументов последнего вызова — `{"task":"Проверь API","profile":"backend","explain":true}`. Явный выбор учитывает запреты. Без списка доступных навыков вернётся `DISCOVERY_REQUIRED`. Если данных мало или есть только запрет, вернётся `GUIDANCE_ONLY` без профиля для действий. С `external_controller` маршрутизация пропускается. Команда `toolkit_info` в Personal не хранит историю задач.
+
+Сравнивайте `source_sha` даже при одинаковой `toolkit_version`. При инициализации Project MCP сообщает версию каталога. Отдельной версии у его адаптера нет (`UNVERSIONED_SCRIPT`). Personal отдельно указывает версию запущенного адаптера. По манифесту нельзя подтвердить версию опубликованного релиза или установленного плагина.
 
 ## Официальная документация (перепроверена 21.10.2026)
 

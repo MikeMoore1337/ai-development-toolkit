@@ -199,6 +199,66 @@ class ToolkitMcpTests(unittest.TestCase):
             self.assertEqual([], route["skills"])
             self.assertEqual([], route["skill_coverage"]["candidates"])
 
+    def test_explanation_is_opt_in_and_keeps_project_and_personal_recommendations(self):
+        adapter = mcp._stage_adapter()
+        personal = adapter.Toolkit(ROOT)
+        contract = json.loads((ROOT / "MANIFEST.json").read_text(encoding="utf-8"))["mcp_routing"]["diagnostics"]
+        schemas = {tool["name"]: tool["inputSchema"]["properties"] for tool in self._tools()}
+        self.assertNotIn("profile", schemas["toolkit_route_task"])
+        for tool in contract["shared_tools"]:
+            self.assertEqual("boolean", schemas[tool][contract["mcp_parameter"]]["type"])
+            stage = {"stage": "Implement API"} if tool == "toolkit_prepare_stage" else {}
+            self.assertTrue(self._invoke(tool, task="API", explain="yes", **stage)["result"]["isError"])
+            for task in ("Skip seo-audit PRIVATE_MARKER: check API", "Реализуй API и добавь тесты pytest",
+                         "Есть вопрос", "Не нужен SEO-аудит", "Write a prompt for an API"):
+                with self.subTest(tool=tool, task=task):
+                    args = {"task": task, **stage}
+                    plain = mcp.invoke(tool, args)
+                    detailed = mcp.invoke(tool, {**args, "explain": True})
+                    diag = detailed.pop("diagnostics")
+                    self.assertEqual(plain, detailed)
+                    self.assertEqual("PROJECT_MCP", diag["adapter"])
+                    self.assertEqual("UNVERSIONED_SCRIPT", diag["adapter_version"])
+                    self.assertEqual(plain["source_revision"], diag["source_sha"])
+                    self.assertNotIn("PRIVATE_MARKER", json.dumps(diag))
+                    self.assertNotIn("excluded_clauses", json.dumps(diag))
+                    other = adapter.dispatch(personal, tool, {**args, "explain": True})["diagnostics"]
+                    self.assertEqual("PERSONAL_MCP", other["adapter"])
+                    self.assertEqual(adapter.VERSION, other["adapter_version"])
+                    self.assertEqual(other["explanation"], diag["explanation"])
+                    why = diag["explanation"]
+                    if stage:
+                        self.assertEqual(plain["stage_profile"], why["profile"])
+                        self.assertEqual(plain["suggested_skills"] if plain["stage_profile"] else [],
+                                         why["priority_skills"])
+                    else:
+                        decision = plain["routing_decision"]
+                        self.assertEqual(decision["primary_profile"], why["profile"])
+                        self.assertEqual(decision["intent_mode"], why["mode"])
+                        self.assertEqual(decision["setup_restriction"], why["setup_restriction"])
+                        self.assertEqual(plain["priority_skills"] if why["profile"] else [], why["priority_skills"])
+                        self.assertEqual(plain["secondary_profiles"], why["secondary_profiles"])
+            args = dict(task="Implement API", external_controller="private-marker", **stage)
+            for invoke in (mcp.invoke, lambda name, data: adapter.dispatch(personal, name, data)):
+                plain = invoke(tool, args)
+                detailed = invoke(tool, {**args, "explain": True})
+                diag = detailed.pop("diagnostics")
+                self.assertEqual(plain, detailed)
+                self.assertEqual("NATIVE_UPSTREAM_PASSTHROUGH", diag["explanation"]["status"])
+                self.assertEqual("SKIPPED_EXTERNAL_NATIVE", diag["explanation"]["setup_status"])
+                self.assertNotIn("private-marker", json.dumps(diag))
+                self.assertEqual([], diag["loaded_skills"])
+
+    def test_visual_deferrals_exclude_selected_and_forbidden_skills(self):
+        task = "Skip api-design: redesign the app, implement backend API and add pytest tests"
+        result = mcp.invoke("toolkit_route_task", dict(task=task, explain=True))
+        why = result["diagnostics"]["explanation"]
+        self.assertEqual(["backend", "qa-python"], why["deferred_profiles"])
+        self.assertEqual("EXPLICIT_PROHIBITION", why["excluded_skills"]["api-design"])
+        self.assertEqual("VISUAL_PHASE", why["deferred_skills"]["implementation"])
+        self.assertNotIn("api-design", why["deferred_skills"])
+        self.assertFalse(set(why["deferred_skills"]).intersection(row["skill"] for row in result["skills"]))
+
     def test_routing_original_negative_cases_and_followup(self):
         personal = mcp._stage_adapter().Toolkit(ROOT)
         checked = 0

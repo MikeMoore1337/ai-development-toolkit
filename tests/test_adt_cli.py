@@ -6,6 +6,8 @@ import hashlib
 import io
 import json
 import os
+import shutil
+import subprocess
 import sys
 import tempfile
 import unittest
@@ -231,6 +233,86 @@ class BeginnerCliTests(unittest.TestCase):
         result = adt.preview(self.target, "codex", selection, apply=False)
         self.assertFalse(result["applied"])
         self.assertEqual(before, snapshot(self.target))
+
+    def test_doctor_explains_only_a_real_selection_and_preserves_return_codes(self):
+        (self.target / "pytest.ini").touch()
+        before = snapshot(self.target)
+        for flags, profile, basis in (
+            ((), None, None),
+            (("--profile", "backend"), "backend", "EXPLICIT_PROFILE"),
+            (("--task", "qa"), "qa-python", "TASK_HEURISTIC"),
+        ):
+            args = ("doctor", "--target", str(self.target), *flags)
+            code, plain, _ = self.invoke(*args)
+            detailed, text, _ = self.invoke(*args, "--explain")
+            machine, raw, _ = self.invoke("--json", *args)
+            self.assertEqual((0, 0, 0), (code, detailed, machine))
+            self.assertNotIn("Toolkit catalog:", plain)
+            self.assertNotIn(str(self.target), text)
+            report = json.loads(raw)
+            diagnostic = report["diagnostics"]
+            self.assertIn(diagnostic["source_sha"], text)
+            self.assertNotIn(str(self.target), json.dumps(diagnostic, ensure_ascii=False))
+            self.assertEqual("NOT_INSTALLED", diagnostic["installation_status"])
+            self.assertFalse(diagnostic["installation_performed"])
+            if not profile:
+                self.assertNotIn("explanation", diagnostic)
+                self.assertNotIn("PROFILE_SELECTION", text)
+                continue
+            why = diagnostic["explanation"]
+            self.assertEqual(profile, report["checks"]["selected_profile"])
+            self.assertEqual(profile, why["profile"])
+            self.assertEqual(basis, why["evidence_basis"])
+            self.assertIn(why["reason"], text)
+            self.assertEqual(self.manifest["profiles"][profile], why["skills"])
+            self.assertEqual("NOT_EVALUATED", why["priority"])
+        self.assertEqual(2, self.invoke("--json", "doctor", "--target", str(self.target / "missing"),
+                                        "--task", "qa", "--explain")[0])
+        self.assertEqual(before, snapshot(self.target))
+
+    def test_doctor_does_not_infer_discovery_or_intact_files_from_a_lockfile(self):
+        skill = self.manifest["profiles"]["general"][0]
+        manager.operate("install", self.target, names=[skill], apply=True)
+        for expected in ("OK", "NOT_VERIFIED"):
+            code, raw, _ = self.invoke("--json", "doctor", "--target", str(self.target))
+            self.assertEqual(0 if expected == "OK" else 2, code)
+            diag = json.loads(raw)["diagnostics"]
+            self.assertEqual(expected, diag["installation_status"])
+            self.assertEqual("NOT_VERIFIED", diag["l4_client_discovery"])
+            self.assertEqual([], diag["loaded_skills"])
+            if expected == "OK":
+                (self.target / ".agents" / "skills" / skill / "SKILL.md").write_bytes(b"edited")
+
+    @unittest.skipUnless(shutil.which("git"), "Local Git required")
+    def test_source_revision_ignores_target_git_and_parent_and_tracks_same_version(self):
+        source = self.target / "toolkit-copy"
+        source.mkdir()
+        (source / "MANIFEST.json").write_text(json.dumps(self.manifest), encoding="utf-8")
+
+        def git(root, *args):
+            return subprocess.check_output(
+                ["git", "-C", str(root), "-c", "user.name=Test", "-c", "user.email=test@example.invalid",
+                 "-c", "commit.gpgsign=false", *args], text=True, timeout=10).strip()
+
+        def observed():
+            foreign = dict(os.environ, GIT_DIR=str(self.target / ".git"), GIT_WORK_TREE=str(self.target))
+            with patch.object(adt.os, "environ", foreign):
+                result = adt.diagnose(self.target, "codex")
+                adt._doctor_details(result, None, source)
+                return result["diagnostics"]["source_sha"]
+
+        git(self.target, "init", "-q")
+        git(self.target, "commit", "-qm", "unrelated", "--allow-empty")
+        self.assertEqual("NOT_VERIFIED", observed())
+        git(source, "init", "-q")
+        git(source, "add", "MANIFEST.json")
+        seen = []
+        for message in ("first", "second"):
+            git(source, "commit", "-qm", message, "--allow-empty")
+            seen.append(observed())
+            self.assertEqual(git(source, "rev-parse", "HEAD"), seen[-1])
+            self.assertNotEqual(git(self.target, "rev-parse", "HEAD"), seen[-1])
+        self.assertNotEqual(*seen)
 
 
 if __name__ == "__main__":

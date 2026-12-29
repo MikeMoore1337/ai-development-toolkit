@@ -1,11 +1,13 @@
 """Offline contract/security/transport tests against a synthetic Toolkit checkout."""
 import json
+import os
 import shutil
 import subprocess
 import sys
 import tempfile
 import unittest
 from pathlib import Path
+from unittest.mock import patch
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / 'mcp'))
 from adt_mcp import Toolkit, ToolkitError, process, dispatch
@@ -64,6 +66,93 @@ class TestToolkitMCP(unittest.TestCase):
 
     def tearDown(self):
         self.tmp.cleanup()
+
+    def test_explanation_uses_the_effective_decision_without_reclassifying_or_echoing_input(self):
+        self.assertNotIn('explanation', self.tk.info()['diagnostics'])
+        for task, profile, expected, basis in (
+            ('PRIVATE_MARKER', 'backend', 'backend', 'EXPLICIT_PROFILE'),
+            ('Skip seo-audit PRIVATE_MARKER: check API', 'seo-audit', 'backend', 'HEURISTIC_KEYWORD_MATCH'),
+            ('Не нужен seo-audit PRIVATE_MARKER. Напиши тесты на pytest', '', 'qa-python', 'HEURISTIC_KEYWORD_MATCH'),
+            ('PRIVATE_MARKER', '', None, 'HEURISTIC_KEYWORD_MATCH'),
+            ('Skip seo-audit PRIVATE_MARKER', '', None, 'HEURISTIC_KEYWORD_MATCH'),
+        ):
+            with self.subTest(profile=profile, expected=expected):
+                args = dict(task=task, profile=profile, existing_skills=[], max_skills=1)
+                plain = dispatch(self.tk, 'toolkit_prepare_task', args)
+                with patch.object(self.tk, '_route', wraps=self.tk._route) as routed:
+                    detailed = dispatch(self.tk, 'toolkit_prepare_task', {**args, 'explain': True})
+                    routed.assert_called_once()
+                diagnostic = detailed['diagnostics']
+                self.assertNotIn('PRIVATE_MARKER', json.dumps(diagnostic))
+                self.assertNotIn(self.path.name, json.dumps(diagnostic))
+                self.assertEqual('UNAVAILABLE', diagnostic['source_sha'])
+                why = diagnostic.pop('explanation')
+                self.assertEqual(plain, detailed)
+                decision = plain['routing_decision']
+                self.assertEqual(expected, why['profile'])
+                self.assertEqual(basis, why['evidence_basis'])
+                self.assertEqual(decision['intent_mode'], why['mode'])
+                self.assertEqual(decision['status'], why['status'])
+                self.assertEqual(decision['primary_skills'] + decision['auxiliary_skills'], why['priority_skills'])
+                self.assertEqual(plain['required_setup']['status'], why['setup_status'])
+                self.assertEqual(plain['required_setup']['skills'], why['setup_skills'])
+                self.assertEqual(dict.fromkeys(plain['remaining_skills_to_consult'], 'BATCH_LIMIT'),
+                                 why['deferred_skills'])
+                if not expected:
+                    self.assertEqual('GUIDANCE_ONLY', why['setup_status'])
+                    self.assertEqual([], why['priority_skills'])
+                if decision['excluded_clauses']:
+                    self.assertEqual('EXPLICIT_PROHIBITION', why['excluded_skills']['seo-audit'])
+
+    def test_stage_explains_actual_gates_budget_and_conflicts(self):
+        for task, extra, name, group, reason in (
+            ('Redesign the app', {}, 'api-design', 'deferred_skills', 'APPROVAL_REQUIRED'),
+            ('Implement API', {'max_chars': 1}, 'api-design', 'deferred_skills', 'CHARACTER_LIMIT'),
+            ('Implement API', {'excluded_skills': ['api-design']}, 'api-design', 'excluded_skills', 'CLIENT_EXCLUSION'),
+            ('Implement API', {'active_controller': 'make-feature'}, 'feature-delivery', 'excluded_skills', 'CONTROLLER_CONFLICT'),
+            ('Write a prompt for an API', {}, 'api-design', 'excluded_skills', 'EXPORT_PROMPT'),
+            ('Skip seo-audit', {}, 'api-design', 'excluded_skills', 'NO_POSITIVE_INTENT'),
+        ):
+            with self.subTest(reason=reason):
+                args = dict(task=task, stage='Implement API', requested_skills=['qa-strategy', name], **extra)
+                plain = self.tk.prepare_stage(**args)
+                with patch.object(self.tk, '_route', wraps=self.tk._route) as routed:
+                    detailed = self.tk.prepare_stage(**args, explain=True)
+                    self.assertEqual(2, routed.call_count)  # Original task and stage once each.
+                diag = detailed.pop('diagnostics')
+                self.assertEqual(plain, detailed)
+                self.assertEqual([row['name'] for row in plain['loaded_skills']], diag['loaded_skills'])
+                self.assertEqual(reason, diag['explanation'][group][name])
+                self.assertEqual(plain['stage_profile'], diag['explanation']['profile'])
+                self.assertEqual('CLIENT_SELECTED', diag['explanation']['selection_basis'])
+                self.assertEqual('NOT_VERIFIED', diag['installation_status'])
+                self.assertFalse(diag['installation_performed'])
+        result = self.tk.prepare_stage('Test API', 'Test API', requested_skills=['private-marker'],
+                                       excluded_skills=['private-marker'], explain=True)
+        self.assertNotIn('private-marker', json.dumps(result['diagnostics']))
+
+    def test_diagnostics_follow_two_commits_of_one_catalog_despite_inherited_git_settings(self):
+        if not shutil.which('git'):
+            self.skipTest('Git executable not available')
+        def git(*args):
+            return subprocess.check_output(['git', '-C', str(self.path), '-c', 'user.name=Test',
+                                            '-c', 'user.email=test@example.invalid', '-c', 'commit.gpgsign=false',
+                                            *args], text=True, timeout=10).strip()
+        git('init', '-q')
+        git('add', 'MANIFEST.json')
+        versions, revisions = set(), set()
+        for message in ('first', 'second'):
+            git('commit', '-qm', message, '--allow-empty')
+            foreign = dict(os.environ, GIT_DIR=str(self.path / 'other.git'), GIT_WORK_TREE=str(self.path.parent))
+            with patch.object(os, 'environ', foreign):
+                tk = Toolkit(self.path)
+            for result in (tk.info(), tk.route('API', explain=True), tk.prepare_task('API', explain=True)):
+                diagnostic = result['diagnostics']
+                self.assertEqual(git('rev-parse', 'HEAD'), diagnostic['source_sha'])
+                versions.add(diagnostic['toolkit_version'])
+                revisions.add(diagnostic['source_sha'])
+        self.assertEqual({'5.4.0'}, versions)
+        self.assertEqual(2, len(revisions))
 
     def test_local_skill_coverage_is_advisory_only(self):
         exact = self.tk.assess_skill_coverage('qa-strategy')
