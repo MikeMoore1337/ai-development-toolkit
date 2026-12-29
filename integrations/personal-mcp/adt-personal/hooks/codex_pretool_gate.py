@@ -31,14 +31,20 @@ def deny(reason: str) -> dict[str, object]:
     }}
 
 
+def _valid_metadata(value: object, limit: int = 4096) -> bool:
+    """JSON escape sequences can introduce controls or lone surrogates."""
+    return (isinstance(value, str) and 0 < len(value) <= limit
+            and not any(ord(ch) < 32 or ord(ch) == 127 or 0xD800 <= ord(ch) <= 0xDFFF
+                        for ch in value))
+
+
 def _inside_project(root: Path, candidate: object) -> bool:
     """Resolve existing directories, including Windows symlinks and junctions.
 
     Filesystem state can change after this check; this does not attest host
     isolation. An absent or unresolvable effective directory never passes.
     """
-    if (not isinstance(candidate, str) or not candidate or len(candidate) > 4096
-            or "\x00" in candidate):
+    if not _valid_metadata(candidate):
         return False
     try:
         path = Path(candidate)
@@ -62,18 +68,14 @@ def evaluate(event: object, project_root: Path, assume_local_exec_cwd: bool = Fa
     if event.get("hook_event_name") != "PreToolUse":
         return deny("Invalid hook event")
     for key in ("session_id", "tool_use_id", "tool_name"):
-        value = event.get(key)
-        if (not isinstance(value, str) or not value or len(value) > MAX_NAME_CHARS
-                or any(ord(ch) < 32 or 0xD800 <= ord(ch) <= 0xDFFF for ch in value)):
+        if not _valid_metadata(event[key], MAX_NAME_CHARS):
             return deny("Invalid hook event")
     if not isinstance(event.get("tool_input"), dict):
         return deny("Invalid hook event")
-    for key in ("model", "permission_mode", "turn_id", "agent_id", "agent_type"):
-        if key in event and (not isinstance(event[key], str) or len(event[key]) > 4096):
-            return deny("Invalid hook event")
-    for key in ("transcript_path",):
-        if key in event and event[key] is not None and (
-                not isinstance(event[key], str) or len(event[key]) > 4096):
+    for key in keys & OPTIONAL_FIELDS:
+        if key == "transcript_path" and event[key] is None:
+            continue
+        if not _valid_metadata(event[key]):
             return deny("Invalid hook event")
     try:
         if not project_root.is_absolute():

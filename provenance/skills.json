@@ -15270,9 +15270,9 @@
       "attribution_path": null,
       "status": "documented",
       "evidence": "integrations/personal-mcp/adt-personal/hooks/codex_pretool_gate.py",
-      "last_reviewed": "2026-11-23",
+      "last_reviewed": "2026-12-29",
       "distribution": "included",
-      "notes": "Issue #575; opt-in projection or its tests; host fail-open and execution-directory limits remain."
+      "notes": "Issue #575; opt-in projection and protocol tests, including malformed metadata. Host fail-open and execution-directory limits remain."
     },
     {
       "id": "adt-575-integrations-personal-mcp-adt-personal-tests-test_codex_pretool_gate-py",
@@ -15290,9 +15290,9 @@
       "attribution_path": null,
       "status": "documented",
       "evidence": "integrations/personal-mcp/adt-personal/tests/test_codex_pretool_gate.py",
-      "last_reviewed": "2026-11-23",
+      "last_reviewed": "2026-12-29",
       "distribution": "included",
-      "notes": "Issue #575; opt-in projection or its tests; host fail-open and execution-directory limits remain."
+      "notes": "Issue #575; opt-in projection and protocol tests, including malformed metadata. Host fail-open and execution-directory limits remain."
     },
     {
       "id": "ecc-438-integrations-personal-mcp-adt-personal-hooks-pretool-gate-review-py",

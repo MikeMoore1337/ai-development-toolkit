@@ -4,10 +4,12 @@ from __future__ import annotations
 import json
 import os
 from pathlib import Path
+import runpy
 import subprocess
 import sys
 import tempfile
 import unittest
+from unittest import mock
 
 SCRIPT = Path(__file__).resolve().parents[1] / "hooks" / "codex_pretool_gate.py"
 
@@ -40,6 +42,7 @@ class CodexPreToolGateTests(unittest.TestCase):
         return json.loads(p.stdout)
 
     def assert_denied(self, response):
+        self.assertIn("hookSpecificOutput", response)
         value = response["hookSpecificOutput"]
         self.assertEqual(value["hookEventName"], "PreToolUse")
         self.assertEqual(value["permissionDecision"], "deny")
@@ -88,6 +91,16 @@ class CodexPreToolGateTests(unittest.TestCase):
         event["cwd"] = str(link)
         self.assert_denied(self.invoke(event))
 
+    def test_permission_errors_deny_without_disclosing_paths(self):
+        with mock.patch.object(sys, "path", [str(SCRIPT.parent), *sys.path]):
+            evaluate = runpy.run_path(str(SCRIPT))["evaluate"]
+        error = PermissionError("SYNTHETIC_PRIVATE")
+        for failures in ([error], [self.project, error]):
+            with mock.patch.object(Path, "resolve", side_effect=failures):
+                result = evaluate(self.event(), self.project, assume_local_exec_cwd=True)
+            self.assert_denied(result)
+            self.assertNotIn("SYNTHETIC_PRIVATE", json.dumps(result))
+
     @unittest.skipUnless(os.name == "nt", "Windows junction test")
     def test_windows_junction_escape_is_denied(self):
         target = self.root / "outside"
@@ -102,9 +115,11 @@ class CodexPreToolGateTests(unittest.TestCase):
         self.assert_denied(self.invoke(event))
 
     def test_invalid_json_duplicate_keys_and_size_are_denied(self):
-        for raw in (b"", b"\xff", b"{", b"x" * 65537,
-                    b'{"tool_name":"Bash","tool_name":"Other"}',
-                    b'{"tool_input":{"command":"pwd","command":"other"}}',
+        valid = json.dumps(self.event()).encode("utf-8")
+        self.assertEqual({}, self.invoke(raw=valid.ljust(65536)))
+        for raw in (b"", b"\xff", b"{", valid.ljust(65537),
+                    valid.replace(b'"tool_name":', b'"tool_name":"Other","tool_name":'),
+                    valid.replace(b'"command":', b'"command":"other","command":'),
                     b'{"value":NaN}'):
             with self.subTest(raw=raw[:20]):
                 self.assert_denied(self.invoke(raw=raw))
@@ -121,6 +136,24 @@ class CodexPreToolGateTests(unittest.TestCase):
         for event in variants:
             with self.subTest(event=str(event)[:50]):
                 self.assert_denied(self.invoke(event))
+
+    def test_invalid_unicode_and_control_characters_in_metadata_are_denied(self):
+        for key in ("session_id", "tool_use_id", "model", "permission_mode",
+                    "turn_id", "agent_id", "agent_type", "transcript_path"):
+            for char in ("\ud800", "\udfff", "\x00", "\n", "\x7f"):
+                with self.subTest(field=key, codepoint=ord(char)):
+                    event = self.event()
+                    event[key] = "SYNTHETIC_PRIVATE" + char
+                    result = self.invoke(event)
+                    self.assertNotIn("SYNTHETIC_PRIVATE", json.dumps(result))
+                    self.assert_denied(result)
+
+    def test_unicode_directory_and_nullable_transcript(self):
+        directory = self.project / "тест-🚲"
+        directory.mkdir()
+        event = self.event()
+        event.update(cwd=str(directory), transcript_path=None, model="тест-🚲")
+        self.assertEqual({}, self.invoke(raw=json.dumps(event, ensure_ascii=False).encode()))
 
     def test_duplicate_event_is_stateless_and_does_not_execute(self):
         event = self.event("apply_patch", {"command": "marker-file"})
