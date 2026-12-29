@@ -1433,6 +1433,75 @@ class TestToolkitMCP(unittest.TestCase):
         self.assertEqual([x['id'] for x in lines],[1,2,3])
         self.assertIn('qa-strategy',lines[2]['result']['content'][0]['text'])
 
+    def test_uncertain_setup_never_elevates_fallback_to_required_work(self):
+        before = {p: p.read_bytes() for p in self.path.rglob('*') if p.is_file()}
+        for task, status in (('Есть вопрос', 'INSUFFICIENT_EVIDENCE'),
+                             ('What do you think?', 'INSUFFICIENT_EVIDENCE'),
+                             ('Не нужен SEO-аудит', 'NO_POSITIVE_INTENT'),
+                             ('Skip seo-audit', 'NO_POSITIVE_INTENT')):
+            for kwargs in ({}, {'existing_skills': [], 'existing_roles': []},
+                           {'existing_skills': ['implementation']},
+                           {'existing_roles': ['orchestrator']},
+                           {'existing_skills': list(self.tk.skills), 'existing_roles': list(self.tk.roles)}):
+                with self.subTest(task=task, kwargs=kwargs):
+                    r = self.tk.prepare_task(task, **kwargs)
+                    self.assertEqual(self.tk.route(task)['routing_decision'], r['routing_decision'])
+                    self.assertEqual(status, r['routing_decision']['status'])
+                    self.assertIsNone(r['routing_decision']['primary_profile'])
+                    self.assertEqual('GUIDANCE_ONLY', r['required_setup']['status'])
+                    self.assertEqual('NONE', r['required_setup']['executor'])
+                    self.assertEqual('NONE', r['required_setup']['manager_action'])
+                    self.assertFalse(r['required_setup']['skills'] + r['missing_skills'])
+                    self.assertFalse(r['loaded_roles'])
+                    self.assertNotIn('Install missing', ' '.join(r['instructions']))
+                    self.assertNotIn('--apply', ' '.join(r['instructions']))
+                    self.assertFalse(r['project_files_changed'] or r['installation_performed'])
+                    if status == 'NO_POSITIVE_INTENT':
+                        self.assertFalse(r['selected_skills'] + r['loaded_skills'])
+        self.assertEqual(before, {p: p.read_bytes() for p in self.path.rglob('*') if p.is_file()})
+
+    def test_setup_opt_out_and_inventory_are_independent_of_role_presence(self):
+        task = 'Write tests with pytest'
+        for roles in (None, [], ['orchestrator']):
+            role_arg = {} if roles is None else {'existing_roles': roles}
+            for skills, status in ((None, 'DISCOVERY_REQUIRED'), ([], 'INSTALL_MISSING'),
+                                   (['api-testing'], 'INSTALL_MISSING'),
+                                   (self.tk.profiles['qa-python'], 'VERIFY_TOOLS')):
+                with self.subTest(roles=roles, skills=skills):
+                    skill_arg = {} if skills is None else {'existing_skills': skills}
+                    result = self.tk.prepare_task(task, **role_arg, **skill_arg)
+                    for key, value in (('existing_roles_status', roles), ('existing_skills_status', skills)):
+                        self.assertEqual('NOT_PROVIDED' if value is None else 'PROVIDED_BY_CLIENT_NOT_VERIFIED',
+                                         result[key])
+                    plan = result['required_setup']
+                    self.assertEqual(status, plan['status'])
+                    self.assertEqual(status == 'INSTALL_MISSING', bool(plan['skills']))
+                    self.assertFalse(set(skills or []) & set(plan['skills']))
+                    if skills is None:
+                        self.assertFalse(result['missing_skills'])
+                    if roles:
+                        self.assertFalse(result['loaded_roles'])
+        for q in ('Не устанавливай ничего, напиши тесты на pytest',
+                  'Напиши тесты на pytest без установки', 'Write pytest tests. Do not install skills',
+                  "Write pytest tests, don't install anything", 'Write pytest tests without installation',
+                  'GUIDANCE_ONLY: pytest', 'Reference only: pytest'):
+            with self.subTest(task=q):
+                r = self.tk.prepare_task(q, existing_skills=[])
+                self.assertEqual('qa-python', r['primary_profile'])
+                self.assertEqual('SUGGESTIONS_ONLY', r['routing_decision']['status'])
+                self.assertEqual('GUIDANCE_ONLY', r['required_setup']['status'])
+                self.assertFalse(r['required_setup']['skills'] + r['missing_skills'])
+                self.assertNotIn('--apply', ' '.join(r['instructions']))
+        explicit = self.tk.prepare_task('Something vague', profile='backend', existing_skills=[])
+        self.assertEqual('EXPLICIT_PROFILE', explicit['routing_decision']['evidence_basis'])
+        self.assertEqual('INSTALL_MISSING', explicit['required_setup']['status'])
+        self.assertEqual('api-design', explicit['required_setup']['skills'][0])
+        denied = self.tk.prepare_task('No installation', profile='backend', existing_skills=[])
+        self.assertEqual('GUIDANCE_ONLY', denied['required_setup']['status'])
+        native = self.tk.prepare_task(task, existing_skills=[], external_controller='native')
+        self.assertEqual('SKIPPED_EXTERNAL_NATIVE', native['required_setup']['status'])
+        self.assertFalse(native['loaded_roles'] + native['loaded_skills'] + native['required_setup']['skills'])
+
     def test_required_setup_is_host_executed_bounded_and_inventory_aware(self):
         unknown = self.tk.prepare_task('Создать REST API', profile='backend')
         self.assertEqual('DISCOVERY_REQUIRED', unknown['required_setup']['status'])

@@ -1075,6 +1075,17 @@ class ToolkitMcpTests(unittest.TestCase):
         self.assertEqual(tool["inputSchema"]["properties"]["references"]["maxItems"], 8)
         self.assertIn("CHECK_CI", tool["inputSchema"]["properties"]["next_action"]["enum"])
 
+    def test_setup_policy_matches_ambiguous_prohibited_and_actionable_routes(self):
+        for task, status in (("Есть вопрос", "INSUFFICIENT_EVIDENCE"), ("Skip seo-audit", "NO_POSITIVE_INTENT"),
+                             ("Check API without installing tools", "SUGGESTIONS_ONLY")):
+            with self.subTest(task=task):
+                route = self._invoke("toolkit_route_task", task=task)["result"]["structuredContent"]
+                self.assertEqual(status, route["routing_decision"]["status"])
+                self.assertEqual("GUIDANCE_ONLY", route["required_setup_policy"]["mode"])
+                self.assertEqual("NONE", route["required_setup_policy"]["executor"])
+                self.assertFalse(route["routing_decision"]["installation_performed"])
+        self.assertEqual("INSTALL_MISSING_FOR_CURRENT_TASK", mcp.catalog()["required_setup_policy"]["mode"])
+
     def test_required_setup_policy_and_preview_preserve_existing_skills(self):
         policy = mcp.catalog()["required_setup_policy"]
         self.assertEqual("INSTALL_MISSING_FOR_CURRENT_TASK", policy["mode"])

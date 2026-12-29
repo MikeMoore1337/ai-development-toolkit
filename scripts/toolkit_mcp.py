@@ -336,7 +336,7 @@ def _search(query: str) -> list[dict]:
     return _lexical_matches(_skill_summaries(_sources(), query))
 
 
-def _project_route(task: str, route: dict, manifest: dict, declared: dict) -> dict:
+def _project_route(task: str, route: dict, declared: dict) -> dict:
     """Preserve Project response types without re-selecting or ranking routed skills."""
     selected = route["skills"]
     coverage = route["skill_coverage"]
@@ -356,7 +356,6 @@ def _project_route(task: str, route: dict, manifest: dict, declared: dict) -> di
         roles = [role for role in route["roles"] if role in _roles()]
     return {**route, "skills": [rows[name] for name in selected],
             "roles": roles[:5] if route["routing_decision"]["status"] != "NO_POSITIVE_INTENT" else [],
-            "required_setup_policy": manifest.get("required_setup_policy", {}),
             "skill_coverage": coverage, "status": "ADVISORY_ONLY", "requires_review": True}
 
 
@@ -520,7 +519,7 @@ def invoke(tool: str, args: dict) -> dict:
                 route = toolkit.route(task, external_controller=args.get("external_controller", ""))
                 if route.get("status") == "NATIVE_UPSTREAM_PASSTHROUGH":
                     return route
-                return _project_route(task, route, toolkit.manifest,
+                return _project_route(task, route,
                                       {name: declared[name] for name in toolkit.skills})
             return adapter.dispatch(toolkit, tool, args)
         except adapter.ToolkitError as exc:

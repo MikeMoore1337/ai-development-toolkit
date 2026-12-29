@@ -808,6 +808,8 @@
     "prepare_task_decision": "routing_decision",
     "export_prompt_profile": "prompt-refinement",
     "review_only_priority": "code-review",
+    "setup_statuses": ["GUIDANCE_ONLY", "DISCOVERY_REQUIRED", "INSTALL_MISSING", "VERIFY_TOOLS", "SKIPPED_EXTERNAL_NATIVE"],
+    "setup_restrictions": ["INSUFFICIENT_EVIDENCE", "NO_POSITIVE_INTENT", "USER_OPT_OUT"],
     "adapter": "integrations/personal-mcp/adt-personal/mcp/adt_mcp.py",
     "task_max_chars": 12000,
     "stage_max_chars": 4000,

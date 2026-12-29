@@ -104,6 +104,11 @@ PROFILE_PATTERNS = {
         r'(?:сервис\w*|api|сервер\w*) (?:упал\w*|не работа\w*|недоступ\w*)|'
         r'(?:service|api) (?:is )?unavailable)\b'),
 }
+NO_INSTALL = re.compile(
+    r"\b(?:guidance[ _-]only|reference[ _-]only|no[ -]install(?:ation|s)?|"
+    r"without (?:installing|installation|installs)|(?:do not|don['’]t|never) install|"
+    r"без установк\w*|не (?:устанавлива\w*|установи|ставь)|только справк\w*)\b", re.I)
+GUIDANCE_ONLY = 'Guidance only. Do not install skills or tools for this request.'
 CREATION_GUIDANCE = (
     'Only for effective ALL_THREE in create-design, verify applicability and run the authorized '
     'original stages before visual handoff. Record Impeccable concept-seed (context and detect '
@@ -300,7 +305,7 @@ def _split_explicit_prohibitions(task: str) -> tuple[str, list[str]]:
     """Bounded prefix-only exclusions, not semantic language understanding."""
     negative_start = (
         r"(?:не\s+(?:нужен|нужна|нужно|нужны|надо|хочу|делай|проводи|создавай|проектируй|рисуй|"
-        r"пиши|пишите|составляй|составляйте|генерируй|готовь|предлагай|давай|"
+        r"пиши|пишите|составляй|составляйте|генерируй|готовь|предлагай|давай|устанавливай|устанавливайте|"
         r"используй|использовать|применяй|применять)|do\s+not|don['’]t|skip|no\s+need\s+to)\b")
     # A polite prefix does not turn a prohibition into a second request.
     task = re.sub(rf"^(?:пожалуйста|please),?\s+(?={negative_start})", "", task.strip(), flags=re.I)
@@ -762,11 +767,21 @@ class Toolkit:
         if type(proactive_model_advice) is not bool:
             raise ToolkitError('proactive_model_advice must be a boolean opt-in')
         routing = self.route(task, profile)
+        decision = routing['routing_decision']
         selected = routing['skills']
-        missing = [n for n in selected if n not in installed_skills]
+        # The legacy general fallback is descriptive. It cannot require an action.
+        actionable = decision['status'] == 'SUGGESTIONS_ONLY'
+        missing = [n for n in selected if n not in installed_skills] if actionable else []
         present = [n for n in selected if n in installed_skills]
         high_priority = [n for n in routing['priority_skills'] if n in missing]
         ordered = list(dict.fromkeys(high_priority + missing))
+        if decision['setup_restriction']:
+            setup_status = 'GUIDANCE_ONLY'
+        elif skill_inventory_status == 'NOT_PROVIDED':
+            setup_status = 'DISCOVERY_REQUIRED'
+        else:
+            setup_status = 'INSTALL_MISSING' if missing else 'VERIFY_TOOLS'
+        install = setup_status == 'INSTALL_MISSING'
         loaded_skills = []
         errors = []
         for name in ordered[:max_skills]:
@@ -790,8 +805,7 @@ class Toolkit:
             role = 'researcher'
         else:
             role = 'implementer'
-        decision = routing['routing_decision']
-        role_candidates = ([] if decision['status'] == 'NO_POSITIVE_INTENT' or decision['intent_mode'] == 'EXPORT_PROMPT'
+        role_candidates = ([] if not actionable or decision['intent_mode'] == 'EXPORT_PROMPT'
                            else [role, 'orchestrator'])
         role_name = next((r for r in role_candidates if r in self.roles), None)
         loaded_roles = []
@@ -829,15 +843,14 @@ class Toolkit:
             'existing_roles_status': role_inventory_status,
             'selected_skills': selected,
             'already_available_skills': present,
-            'missing_skills': missing if skill_inventory_status != 'NOT_PROVIDED' else [],
+            'missing_skills': missing if install else [],
             'required_setup': {
-                'status': ('DISCOVERY_REQUIRED' if skill_inventory_status == 'NOT_PROVIDED'
-                           else 'INSTALL_MISSING' if missing else 'VERIFY_TOOLS'),
-                'skills': ordered[:max_skills] if skill_inventory_status != 'NOT_PROVIDED' else [],
-                'executor': 'HOST_CLIENT',
+                'status': setup_status,
+                'skills': ordered[:max_skills] if install else [],
+                'executor': 'NONE' if decision['setup_restriction'] else 'HOST_CLIENT',
                 'scope': 'USER',
-                'manager_action': 'ensure',
-                'policy': self.manifest.get('required_setup_policy', {}),
+                'manager_action': 'ensure' if install else 'NONE',
+                'policy': routing['required_setup_policy'],
             },
             'skills_to_consult': ordered,
             'loaded_skills': loaded_skills,
@@ -868,13 +881,23 @@ class Toolkit:
                 'Reassess meaningful stage changes with toolkit_prepare_stage; pass justified names and digests of complete instructions still in context, plus applicable exclusions and active controller.',
                 'Inspect original references with toolkit_get_reference only when task requires them.',
                 'Never write Toolkit skills, roles, reports or caches into a corporate project by default; prefer the client user scope for required setup.',
-                'Install missing task-required skills and tools through the host after verifying actual absence, source, license, pinned revision and files; prefer user scope and preserve existing skills.',
-                'For bundled skills use Skill Manager ensure preview, then --apply within existing authorization; do not ask again for already authorized setup. Install deferred skills only when needed.',
-                'For required external originals use the reviewed native installer or verified skill files with licenses and provenance; never substitute reference-only methods for a required original.',
+                *([GUIDANCE_ONLY] if decision['setup_restriction'] else []),
+                *(['Discover the local inventory first. Absence is unknown. Do not install from this response.']
+                  if setup_status == 'DISCOVERY_REQUIRED' else []),
+                *(['Verify existing tools without reinstalling the reported skills.']
+                  if setup_status == 'VERIFY_TOOLS' else []),
+                *([
+                    'Install missing task-required skills and tools through the host after verifying actual absence, source, license, pinned revision and files; prefer user scope and preserve existing skills.',
+                    'For bundled skills use Skill Manager ensure preview, then --apply within existing authorization; do not ask again for already authorized setup. Install deferred skills only when needed.',
+                    'For required external originals use the reviewed native installer or verified skill files with licenses and provenance; never substitute reference-only methods for a required original.',
+                ] if install else []),
                 'Honor explicit no-install/reference-only requests and host/project restrictions. If required setup is unavailable, report a concrete BLOCKED reason; MCP itself does not install anything.',
-                'Verify installed files, client discovery and actual invocation separately. Keep project reports and caches outside Toolkit; project-scoped installation follows project approval rules.',
+                *(['Verify installed files, client discovery and actual invocation separately. Keep project reports and caches outside Toolkit; project-scoped installation follows project approval rules.']
+                  if setup_status in ('INSTALL_MISSING', 'VERIFY_TOOLS') else []),
                 'Do not claim success of tool execution or tests that were not performed.',
-                ('EXPORT_PROMPT: return the requested prompt without executing its subject.'
+                ('Ask for the actionable request. Do not act on a fallback or a prohibition.'
+                 if not actionable else
+                 'EXPORT_PROMPT: return the requested prompt without executing its subject.'
                  if decision['intent_mode'] == 'EXPORT_PROMPT' else
                  'FULFILL_REQUEST: follow the actionable request within its permissions.'),
             ],
@@ -1024,6 +1047,8 @@ class Toolkit:
             'instructions': [
                 *([REVIEW_GUIDANCE] if review_only else []),
                 *([CREATION_GUIDANCE] if base['visual_phase'] == 'create-design' else []),
+                *([GUIDANCE_ONLY] if base['routing_decision']['setup_restriction']
+                  or stage_route['routing_decision']['setup_restriction'] else []),
                 'Client decides applicability and enforces user and project rules; lexical routing does not resolve every prohibition or conflict.',
                 'Record a digest only after the complete instruction is available in the current context; read truncated text with toolkit_get_skill.',
                 'Reassess on a meaningful stage change; send only the selected batch and relevant previously consulted digests.',
@@ -1250,10 +1275,16 @@ class Toolkit:
         intent_mode = 'EXPORT_PROMPT' if explicit_prompt else 'FULFILL_REQUEST'
         route_status = ('NO_POSITIVE_INTENT' if no_positive_intent else
                         'SUGGESTIONS_ONLY' if matched else 'INSUFFICIENT_EVIDENCE')
+        restriction = (route_status if route_status != 'SUGGESTIONS_ONLY' else
+                       'USER_OPT_OUT' if NO_INSTALL.search(task) else None)
+        policy = self.manifest.get('required_setup_policy', {})
+        if restriction:
+            policy = {'mode': 'GUIDANCE_ONLY', 'executor': 'NONE', 'bundled_manager_action': 'NONE'}
         routing_decision = {
             'schema_version': 1,
             'intent_mode': intent_mode,
             'status': route_status,
+            'setup_restriction': restriction,
             'primary_profile': chosen if matched and not no_positive_intent else None,
             'primary_skills': priority[:1] if matched and not no_positive_intent else [],
             'auxiliary_profiles': profiles[1:],
@@ -1270,6 +1301,7 @@ class Toolkit:
             'profile': chosen, 'secondary_profiles': profiles[1:], 'profiles': profiles,
             'matched_profiles': list(matches),
             'routing_decision': routing_decision,
+            'required_setup_policy': policy,
             'deferred_profiles': deferred, 'visual_phase': visual_phase,
             'matched': matched, 'matches_by_profile': {k: v for k, v in matches.items() if k in profiles},
             'skills': selected, 'priority_skills': priority[:8],
@@ -1281,7 +1313,9 @@ class Toolkit:
                 *([REVIEW_GUIDANCE] if review_only else []),
                 'Determine target project from the client workspace. Toolkit is guidance, not the target.',
                 'Inspect target AGENTS.md/CLAUDE.md and existing task approval/release rules before modifying anything.',
-                'Read the priority_skills first using toolkit_get_skill; load additional selected skills only if needed.',
+                *([GUIDANCE_ONLY] if restriction else []),
+                ('Read the priority_skills first using toolkit_get_skill; load additional selected skills only if needed.'
+                 if matched else 'Ask for clarification before acting. A fallback profile is not a request.'),
                 'Keep audit-only read-only. For create-design or audit-proposal obtain visual acceptance before implementing deferred engineering profiles.',
                 'The chosen profiles are heuristic. Refine selection using actual task requirements and project context.',
                 'Avoid parallel feature-delivery/make-feature controllers.',
