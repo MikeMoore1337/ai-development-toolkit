@@ -820,6 +820,7 @@
     "validator": "scripts/validate_feature_orchestra.py",
     "execution_backend": "NONE",
     "runtime_state": "CLIENT_RUNTIME_NOT_VERIFIED",
+    "git_root_worktree_check": "reject_registered_path_overlap",
     "external_ecc_runtime_required": false,
     "mcp_tool": "toolkit_preflight_parallel_plan"
   }

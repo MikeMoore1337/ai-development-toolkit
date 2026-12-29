@@ -9,6 +9,7 @@ import subprocess
 import sys
 import tempfile
 import unittest
+from unittest import mock
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "scripts"))
@@ -125,6 +126,41 @@ class ParallelPlanTests(unittest.TestCase):
         trial["tasks"][1]["writer"] = "api_owner"
         trial["tasks"][1]["depends_on"] = ["api"]
         self.assertEqual([], oracle.validate_parallel_plan(trial))
+
+    def test_candidate_cannot_overlap_a_registered_tree_or_descend_from_a_file(self):
+        # Offline Git responses; keep real repository operations in SyntheticWorktreeTests.
+        with tempfile.TemporaryDirectory() as temp:
+            parent = Path(temp).resolve()
+            root = parent / "source"
+            root.mkdir()
+            (root / ".git").mkdir()
+            (parent / "alias").mkdir()
+            marker = parent / "occupied"
+            marker.write_bytes(b"keep")
+            listing = "".join(
+                f"worktree {tree.as_posix()}\nHEAD {BASE_SHA}\ndetached\n\n"
+                for tree in (root, parent / "other", parent / "reserved" / "child")
+            )
+            for path, issue in (
+                ("source/new", "WORKTREE_COLLISION"),
+                ("OTHER/new", "WORKTREE_COLLISION"),
+                ("reserved", "WORKTREE_COLLISION"),
+                ("occupied/child", "WORKTREE_PATH_OCCUPIED"),
+                ("other-project/new", None),
+            ):
+                with self.subTest(path=path):
+                    plan = candidate()
+                    plan["tasks"][0]["worktree"] = path
+                    responses = (str(root), ".git", BASE_SHA, "", listing,
+                                 f"{BASE_SHA} refs/heads/main")
+                    with mock.patch.object(oracle.subprocess, "run", side_effect=[
+                        subprocess.CompletedProcess([], 0, stdout=value) for value in responses
+                    ]):
+                        errors = oracle.validate_parallel_plan(
+                            plan, git_root=parent / "alias" / ".." / "source")
+                    self.assertEqual([issue] if issue else [], errors)
+            self.assertEqual(b"keep", marker.read_bytes())
+            self.assertFalse((root / "new").exists())
 
     def test_reject_unsafe_paths_windows_aliases_and_traversal(self):
         for path in ("../secrets", "/abs", "C:/users/test", "a\\b", "a//b",
@@ -266,6 +302,13 @@ class SyntheticWorktreeTests(unittest.TestCase):
         self.assertEqual(3, len([line for line in self.git(
             self.repo, "worktree", "list", "--porcelain").stdout.splitlines()
             if line.startswith("worktree ")]))
+        nested = copy.deepcopy(self.plan)
+        for task in nested["tasks"]:
+            task["branch"] += "-new"
+            task["worktree"] += "/child"
+        self.assertEqual(["WORKTREE_COLLISION"], oracle.validate_parallel_plan(
+            nested, git_root=self.repo))
+        self.assertFalse((self.parent / "wt-api" / "child").exists())
 
     def test_real_git_merge_conflict_in_synthetic_worktrees_only(self):
         a, b = self.parent / "wt-api", self.parent / "wt-ui"
@@ -324,7 +367,6 @@ class SyntheticWorktreeTests(unittest.TestCase):
             self.repo, "branch", "feature/api/sub", self.sha, check=False).returncode)
 
     def test_inherited_git_trace_and_repository_override_do_not_escape_root(self):
-        from unittest import mock
         trace = self.parent / "unexpected-git-trace.txt"
         trace2 = self.parent / "unexpected-trace2.json"
         with mock.patch.dict(os.environ, {

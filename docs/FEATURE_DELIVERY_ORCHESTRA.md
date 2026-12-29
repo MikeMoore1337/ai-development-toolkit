@@ -46,6 +46,8 @@ The first command checks declarations, path boundaries, Windows case/Unicode ali
 
 If checks pass, output is `STATIC_PLAN_VALIDATED` and `CLIENT_RUNTIME_NOT_VERIFIED`; actual agent execution, concurrency, host leases, human permissions, conflict-free merge and model identity remain **NOT_VERIFIED/NOT_RUN**. One writer per isolated worktree is a proposed assignment, not an acquired lease. Research/review workers remain read-only. Use a **sequential** workflow for shared contracts, overlapping write scopes, migrations or uncertain ownership, and follow the actual client's native isolation and permission gates.
 
+With an explicit Git root, pick sibling directories outside every registered checkout of this repository, including the source. For example, if `repo` is the source, `repo/task-a` is rejected with `WORKTREE_COLLISION` even when the child directory does not exist. An ancestor of a registered worktree is also rejected. A regular file anywhere in the proposed path yields `WORKTREE_PATH_OCCUPIED`. The check only sees this repository's registrations. The host must still verify ownership and enforce isolation.
+
 **Safe finish / rollback:** preserve results and current Git state, request human review of dirty worktrees, rerun source tests/CI on exact HEAD, and follow existing PR/merge policy. Do not force-remove worktrees, delete foreign branches, reset/clean user data or invent an automated teardown. A source rollback is a normal reviewed revert PR. No background sessions or model calls occur here.
 
 **Pinned ECC comparison:** `affaan-m/ECC@25278e7d7b6cf6e6a4e7a6c8e10f14ff22f0eb5b`, `scripts/orchestrate-worktrees.js` and `scripts/lib/tmux-worktree-orchestrator.js`:

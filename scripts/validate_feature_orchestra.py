@@ -243,6 +243,7 @@ def _validate(data: Any) -> list[str]:
 
 # Optional static multi-worktree preflight (#440). This is NOT an execution runtime.
 import os
+import stat
 import subprocess
 import unicodedata
 
@@ -428,6 +429,33 @@ def _validate_parallel_plan(data: Any, *, git_root: Path | None) -> list[str]:
     return sorted(set(errors))
 
 
+def _worktree_path_issues(parent: Path, relative: str, active_paths: set[str]) -> list[str]:
+    """Check each existing component before resolving a proposed worktree."""
+    parts = relative.split("/")
+    candidate = parent.joinpath(*parts)
+    current = parent
+    issues = []
+    for part in parts:
+        current = current / part
+        try:
+            mode = current.lstat().st_mode
+        except FileNotFoundError:
+            break
+        if current == candidate:
+            issues.append("WORKTREE_PATH_OCCUPIED")
+        if stat.S_ISLNK(mode) or (hasattr(current, "is_junction") and current.is_junction()):
+            return issues + ["WORKTREE_PATH_LINKED"]
+        if not stat.S_ISDIR(mode):
+            return ["WORKTREE_PATH_OCCUPIED"]
+    # Even absent paths may overlap registered worktrees, including the source.
+    key = _path_key(candidate.resolve().as_posix())
+    if key in active_paths:
+        issues.append("WORKTREE_ALREADY_REGISTERED")
+    elif any(_write_overlap(key, existing) for existing in active_paths):
+        issues.append("WORKTREE_COLLISION")
+    return issues
+
+
 def _git_preflight(root: Path, revision: str, tasks: list[dict]) -> list[str]:
     """Only Git metadata reads. No worktree add/remove, branch changes or cleanup."""
     if not isinstance(root, Path) or not root.is_absolute() or not root.is_dir():
@@ -509,19 +537,8 @@ def _git_preflight(root: Path, revision: str, tasks: list[dict]) -> list[str]:
             elif any(_write_overlap(branch, existing)
                      for existing in known_branches | active_branches):
                 problems.append("BRANCH_NAMESPACE_COLLISION")
-        if not _portable_path(relative):
-            continue
-        candidate = root.parent.joinpath(*relative.split("/"))
-        if _path_key(str(candidate.resolve()).replace(chr(92), "/")) in active_paths:
-            problems.append("WORKTREE_ALREADY_REGISTERED")
-        current = candidate
-        while current != root.parent and current != current.parent:
-            if current.is_symlink() or (hasattr(current, "is_junction") and current.is_junction()):
-                problems.append("WORKTREE_PATH_LINKED")
-                break
-            current = current.parent
-        if candidate.exists() or candidate.is_symlink():
-            problems.append("WORKTREE_PATH_OCCUPIED")
+        if _portable_path(relative):
+            problems.extend(_worktree_path_issues(top.parent, relative, active_paths))
     return sorted(set(problems))
 
 
