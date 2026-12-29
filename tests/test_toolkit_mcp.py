@@ -99,7 +99,8 @@ class ToolkitMcpTests(unittest.TestCase):
 
     def test_shared_reads_keep_project_manifest_and_reference_boundaries(self):
         mcp._stage_adapter()
-        source = self.project / 'toolkit'
+        # Match the resolved project and installer roots when Windows TEMP uses an 8.3 alias.
+        source = self.project.resolve(strict=True) / 'toolkit'
         source.mkdir()
         (source / 'MANIFEST.json').write_text(json.dumps({
             'package':'ai-development-toolkit', 'version':'1.0.0',
