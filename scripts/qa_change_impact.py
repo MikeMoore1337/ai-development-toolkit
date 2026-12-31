@@ -8,6 +8,7 @@ reading proprietary project files or accessing the network.
 from __future__ import annotations
 
 import argparse
+from collections import Counter
 import json
 from pathlib import Path, PurePosixPath
 import re
@@ -183,6 +184,154 @@ def is_test_path(path: str) -> bool:
 MAPPING_MAX_BYTES = 131072
 ID_PATTERN = re.compile(r"[a-zA-Z][a-zA-Z0-9_.-]{0,79}\Z")
 TEST_REF_PATTERN = re.compile(r"[a-zA-Z0-9_./:-]{1,160}\Z")
+COLLECTION_MAX_BYTES = 1_048_576
+COLLECTION_MAX_ITEMS = 10_000
+MAX_NODEID_LENGTH = 512
+MAX_MAPPED_PATH_CHARS = 2_097_152
+
+
+def _unique_fields(pairs: list[tuple]) -> dict:
+    result = {}
+    for key, value in pairs:
+        if key in result:
+            raise ImpactInputError("Duplicate pytest collection field")
+        result[key] = value
+    return result
+
+
+def _read_collection_json(path: Path) -> dict:
+    """Read data only. Resolve neither test paths nor imports from the supplied list."""
+    try:
+        if not path.is_file():
+            raise ImpactInputError("Expected a regular pytest collection file")
+        with path.open("rb") as handle:
+            raw = handle.read(COLLECTION_MAX_BYTES + 1)
+        if len(raw) > COLLECTION_MAX_BYTES:
+            raise ImpactInputError("Pytest collection too large")
+        return json.loads(raw.decode("utf-8"), object_pairs_hook=_unique_fields)
+    except ImpactInputError:
+        raise
+    except (OSError, ValueError, RecursionError) as exc:
+        raise ImpactInputError("Unreadable or invalid pytest collection JSON") from exc
+
+
+def _pytest_base(nodeid: str) -> str | None:
+    """Accept relative Python nodeids. Parameter text is opaque, including any '::'."""
+    if not nodeid or len(nodeid) > MAX_NODEID_LENGTH or not nodeid.isprintable():
+        return None
+    base, bracket, parameter = nodeid.partition("[")
+    if bracket and not parameter.endswith("]"):
+        return None
+    path, *names = base.split("::")
+    if (not names or not all(name.isidentifier() for name in names)
+            or not re.fullmatch(r"[\w./-]+\.py", path) or path.startswith("-")
+            or any(part in ("", ".", "..") for part in path.split("/"))):
+        return None
+    return base
+
+
+def _validate_collection(data: dict) -> None:
+    if (not isinstance(data, dict)
+            or set(data) - {"schema_version", "source", "revision", "nodeids"}
+            or type(data.get("schema_version")) is not int or data["schema_version"] != 1
+            or not isinstance(data.get("source"), str) or not ID_PATTERN.fullmatch(data["source"])
+            or not isinstance(data.get("nodeids"), list) or len(data["nodeids"]) > COLLECTION_MAX_ITEMS):
+        raise ImpactInputError("Invalid pytest collection schema, source or count")
+    revision = data.get("revision")
+    if revision is not None and (not isinstance(revision, str) or not SHA_RE.fullmatch(revision)):
+        raise ImpactInputError("Collection revision must be an exact SHA or null")
+    for nodeid in data["nodeids"]:
+        if not isinstance(nodeid, str) or _pytest_base(nodeid) is None:
+            raise ImpactInputError("Invalid pytest nodeid")
+
+
+def _match_nodeid(ref: str, counts: Counter, variants: Counter, names: Counter) -> dict:
+    # Only a single literal, file-qualified match may supply a nodeid.
+    base = _pytest_base(ref)
+    if base is None:
+        status = "AMBIGUOUS" if names[ref] > 1 else "UNKNOWN"
+        reason = "FULL_NODEID_REQUIRED"
+    elif counts[ref] == 1:
+        status, reason = "FOUND", "EXACT"
+    elif counts[ref] > 1:
+        status, reason = "AMBIGUOUS", "DUPLICATE_NODEID"
+    elif ref == base and variants[base]:
+        status = "AMBIGUOUS" if variants[base] > 1 else "UNKNOWN"
+        reason = "PARAMETER_REQUIRED"
+    else:
+        status, reason = "MISSING_OR_RENAMED", "ABSENT_FROM_COLLECTION"
+    return {"status": status, "reason": reason, "nodeid": ref if status == "FOUND" else None,
+            "links": []}
+
+
+def add_collection_evidence(report: dict, collection: dict) -> dict:
+    """Join the final plan to supplied collection data without changing any required check."""
+    _validate_collection(collection)
+    revision = collection.get("revision")
+    if revision is None:
+        reason = "MISSING_REVISION"
+    elif report["source_verification"] != "LOCAL_GIT_DIFF":
+        reason = "NO_VERIFIED_HEAD"
+    elif revision != report["head_sha"]:
+        reason = "SHA_MISMATCH"
+    else:
+        reason = "MATCHING_GIT_HEAD"
+    aligned = reason == "MATCHING_GIT_HEAD"
+
+    counts = Counter(collection["nodeids"])
+    variants, names = Counter(), Counter()
+    for nodeid in counts:
+        base = nodeid.partition("[")[0]
+        if base != nodeid:
+            variants[base] += 1
+        # Short names are diagnostic only. Never merge two classes or files.
+        for short in {base.split("::", 1)[1], base.rsplit("::", 1)[1]}:
+            names[short] += 1
+
+    checks = {row["id"]: row for row in report["recommendations"]}
+    remaining = {cid: set(row["changed_paths"]) for cid, row in checks.items()}
+    matches = {}
+    path_chars = 0
+    for candidate in report["declared_test_candidates"]:
+        # A compact map can expand into many copies of long paths in the JSON report.
+        path_chars += sum(map(len, candidate["matched_paths"]))
+        if path_chars > MAX_MAPPED_PATH_CHARS:
+            raise ImpactInputError("Pytest mapping expands to too many path characters")
+        cid = candidate["check_id"]
+        # A map prefix can also cover files that did not trigger this risk.
+        paths = sorted(set(candidate["matched_paths"]).intersection(checks[cid]["changed_paths"]))
+        if not paths:
+            continue
+        ref = candidate["test_id"]
+        if ref not in matches:
+            matches[ref] = _match_nodeid(ref, counts, variants, names)
+        matches[ref]["links"].append({
+            "mapping_id": candidate["mapping_id"], "check_id": cid, "risk": checks[cid]["risk"],
+            "changed_paths": paths, "requirement_ids": candidate["requirement_ids"],
+        })
+        if aligned and matches[ref]["status"] == "FOUND":
+            remaining[cid].difference_update(paths)
+
+    return {**report, "pytest_collection": {
+        "source": collection["source"], "revision": revision, "head_sha": report["head_sha"],
+        "revision_status": "MATCH" if aligned else "UNVERIFIED", "revision_reason": reason,
+        "unique_nodeids": len(counts), "duplicate_count": len(collection["nodeids"]) - len(counts),
+        "matches": matches,
+        "risks_without_tests": [
+            {"check_id": cid, "risk": checks[cid]["risk"], "changed_paths": sorted(paths)}
+            for cid, paths in sorted(remaining.items()) if paths
+        ],
+    }}
+
+
+def _valid_reference(value: str, kind: str) -> bool:
+    if ".." in value or value.startswith("/") or len(value) > 160:
+        return False
+    if TEST_REF_PATTERN.fullmatch(value):
+        return True
+    # Keep the original allowlist for symbolic IDs and requirement IDs.
+    return (kind == "test_ids" and _pytest_base(value) is not None
+            and bool(re.fullmatch(r"[a-zA-Z0-9_./:-]+\[[a-zA-Z0-9_.:-]+\]", value)))
 
 
 def load_test_map(path: Path) -> dict:
@@ -226,14 +375,14 @@ def validate_test_map(data: dict) -> dict:
             ("requirement_ids", None, 12),
         ):
             vals = item[key]
-            if not isinstance(vals, list) or not vals or len(vals) > max_count:
+            if (not isinstance(vals, list) or len(vals) > max_count
+                    or (not vals and key != "requirement_ids")):
                 raise ImpactInputError("Invalid or empty " + key)
             if any(not isinstance(v, str) for v in vals) or len(set(vals)) != len(vals):
                 raise ImpactInputError("Invalid or duplicate " + key)
             if allowed is not None and any(v not in allowed for v in vals):
                 raise ImpactInputError("Unknown QA check id")
-            if allowed is None and any(not TEST_REF_PATTERN.fullmatch(v)
-                                       or ".." in v or v.startswith("/") for v in vals):
+            if allowed is None and any(not _valid_reference(v, key) for v in vals):
                 raise ImpactInputError("Unsafe or invalid test/requirement reference")
     return data
 
@@ -409,6 +558,8 @@ def main(argv: list[str] | None = None) -> int:
     p.add_argument("--root", type=Path, default=Path.cwd())
     p.add_argument("--repository", default="UNKNOWN")
     p.add_argument("--test-map", type=Path, help="Optional owner-supplied, read-only test ID mapping JSON")
+    p.add_argument("--pytest-collection", type=Path,
+                   help="Compare mapped IDs with an existing pytest collection JSON without running tests")
     p.add_argument("--output", type=Path, help="Write a new report file (never overwrite)")
     args = p.parse_args(argv)
     try:
@@ -429,6 +580,8 @@ def main(argv: list[str] | None = None) -> int:
                 args.root.resolve(), args.git_base, args.git_head, paths
             )
             report = add_content_evidence(report, inspection, declared)
+        if args.pytest_collection is not None:
+            report = add_collection_evidence(report, _read_collection_json(args.pytest_collection))
         payload = json.dumps(report, ensure_ascii=False, indent=2, sort_keys=True) + "\n"
         if args.output is None:
             print(payload, end="")

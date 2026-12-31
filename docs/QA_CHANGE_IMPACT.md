@@ -60,6 +60,45 @@ The additional `declared_test_candidates` contain the mapping ID, test ID, requi
 The supplied `fixtures/qa_change_impact_test_map.json` is **synthetic only**: its test IDs and acceptance IDs are not claims about any real application. A real project's owner must approve a local mapping and inspect actual test files, changed behavior and AC before assigning work. Never treat declared tests as execution evidence or bypass protected project release rules.
 
 
+## Compare a saved pytest collection
+
+Use `--pytest-collection` to add a `pytest_collection` section after path and optional diff analysis. Without it the existing report stays unchanged. The analyzer reads JSON. It never imports the project or runs pytest. Collection itself can load plugins and project code. Only collect separately in a trusted, authorized checkout, for example with `python -m pytest --collect-only -q`. Keep just the nodeids, exclude summaries and remove sensitive parameter values before sharing a report.
+
+Save this synthetic example as `collection.json` and run the command from the Toolkit root.
+
+```json
+{
+  "schema_version": 1,
+  "source": "pytest-collect-only",
+  "revision": null,
+  "nodeids": [
+    "tests/security/test_tenant.py::test_denied_other_tenant",
+    "tests/security/test_tenant.py::TestRole::test_denied_other_tenant[reader]"
+  ]
+}
+```
+
+```bash
+python scripts/qa_change_impact.py --paths backend/auth/session.py --test-map fixtures/qa_change_impact_test_map.json --pytest-collection collection.json
+```
+
+The map connects `backend/auth/session.py` to `auth-boundary` and `privacy-boundary` (both `CRITICAL`), requirement `FIXTURE-TENANT-ISOLATION` and the first nodeid. Inspect `matches` by declared test ID. Each entry gives the result, reason, exact `nodeid` or `null` and `links` to the mapping, checks, risks, changed paths and requirements. A path must match both the directory prefix and the check. The class method is a different test.
+
+Here the name is `FOUND` but the revision is `UNVERIFIED`. To check a revision, record the full commit of the clean checkout used for collection and replace `null` with that SHA. Replace `--paths backend/auth/session.py` with `--root /path/to/repo --git-base BASE_40_SHA --git-head HEAD_40_SHA` using real local commits. Add `--inspect-diff` for content hints. Only an equal collection revision and locally compared head produce `revision_status=MATCH`. This compares labels against the diff. It cannot authenticate the file or prove collection completeness. A missing revision, path-only input or SHA mismatch leaves every affected check and path in `risks_without_tests`.
+
+| Result | Rule |
+| --- | --- |
+| `FOUND` | One exact case-sensitive match, including path, classes and any parameter suffix. |
+| `MISSING_OR_RENAMED` | The full ID is absent. A filtered or empty collection can look like a rename or removal. |
+| `AMBIGUOUS` | Duplicate nodeid, multiple short-name candidates or several parameter variants without an exact match. |
+| `UNKNOWN` | Symbolic or incomplete ID, including a unique short name or a single variant missing its parameter in the map. |
+
+Use slash-separated relative `.py` paths and `::` between Python identifiers. Parameters are opaque. Declare each case explicitly, e.g. `tests/test_role.py::TestRole::test_read[guest]`. Map v1 accepts a simple parameter suffix containing ASCII letters, digits, `_`, `.`, `:` and `-`, within the 160-character ID limit. Use `requirement_ids: []` when no requirement applies.
+
+The UTF-8 JSON object accepts only the fields above. `source` is a label starting with an ASCII letter followed by up to 79 letters, digits, `_`, `.` or `-`. `revision` is optional, null or 40 lowercase hex digits. Use at most 1 MiB, 10,000 nodeids of up to 512 printable characters each, and 2,097,152 total path characters across expanded map candidates. Malformed or oversized input exits with code 2 before writing a report.
+
+`unmapped_check_ids` tracks missing declarations. `risks_without_tests` also covers missing, ambiguous or unverified links, including partial path coverage. With no map all risks remain. A collection never clears required checks. They remain `NOT_RUN` with `executed_tests=0` and `gate=INSUFFICIENT_EVIDENCE`. Omit the option to return to the original plan.
+
 ## Optional bounded inspection of changed source lines
 
 For a *local repository with both full commit SHAs*, opt in to the bounded text-diff heuristic:
