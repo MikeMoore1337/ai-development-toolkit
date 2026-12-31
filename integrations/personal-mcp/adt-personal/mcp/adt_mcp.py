@@ -341,7 +341,9 @@ def _split_explicit_prohibitions(task: str) -> tuple[str, list[str]]:
         if re.match(negative_start, chunk, re.I):
             pieces = re.split(r"[:,.!?]\s*", chunk, maxsplit=1)
             excluded.append(pieces[0])
-            if len(pieces) == 2 and len(pieces[1].split()) >= 2:
+            # A standalone "No SEO audit" ends at punctuation, even before a one-word task.
+            minimum = 1 if re.fullmatch(r"no\s+seo[ -]audit", pieces[0].strip(), re.I) else 2
+            if len(pieces) == 2 and len(pieces[1].split()) >= minimum:
                 actionable.append(pieces[1])
         else:
             actionable.append(chunk)

@@ -587,6 +587,15 @@ class TestToolkitMCP(unittest.TestCase):
             self.assertEqual("backend", route["profile"])
             self.assertNotIn("seo-audit", route["skills"])
             self.assertTrue(route["routing_decision"]["excluded_clauses"])
+        self.manifest["profiles"]["accessibility-qa"] = ["qa-strategy"]
+        (self.path / "MANIFEST.json").write_text(json.dumps(self.manifest), encoding="utf-8")
+        tk = Toolkit(self.path)
+        for word, profile in (("WCAG", "accessibility-qa"), ("Pytest", "qa-python")):
+            with self.subTest(word=word):
+                route = tk.route("No SEO audit. " + word)
+                self.assertEqual(profile, route["profile"])
+                self.assertTrue(route["routing_decision"]["excluded_clauses"])
+                self.assertNotIn("seo-audit", route["skills"])
         for task in ("No mouse. Check keyboard navigation", "No SEO audit results were found"):
             self.assertFalse(self.tk.route(task)["routing_decision"]["excluded_clauses"])
 
