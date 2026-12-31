@@ -16824,6 +16824,22 @@
         "extensions/qa/skills/test-review/references/FIELD_GUIDE.md": "8321c19d8af199abaf11833ec9fdac7b0b7b428b9e37ebd505403ad8016f2101",
         "extensions/qa/skills/test-strategy/references/FIELD_GUIDE.md": "4ad05473689b4741840d362df7035d4cbe223021e2014026564e49235136da9d"
       }
+    },
+    {
+      "parent_review_id": "ID1337",
+      "reported_at": "2026-12-31",
+      "scope_issue": "#602, #603",
+      "source": "owner_reported",
+      "review_outcomes": "permitted",
+      "scope_description": "The owner confirmed updates and distribution of these two change-impact-analysis files for Package 4 only. Merge and release remain separate decisions.",
+      "approved_files": {
+        "extensions/qa/skills/change-impact-analysis/SKILL.md": "209e6aa04280a07bdb29e938df7ae79aa3e416befb946975b372c86280c80a1f",
+        "extensions/qa/skills/change-impact-analysis/references/FIELD_GUIDE.md": "eec1d41d22f7655a44762a6eb6b599c9df4627eb459824e682a1a9db984af6e8"
+      },
+      "supersedes_files": {
+        "extensions/qa/skills/change-impact-analysis/SKILL.md": "94ea13c5fc5b5d0b1088160beba571f068d84515f35488c28132c216641e43ef",
+        "extensions/qa/skills/change-impact-analysis/references/FIELD_GUIDE.md": "d9b093f3db31578e3fdbc9989467bf60c82d7e39bb59e54441c12e329e61cc5f"
+      }
     }
   ],
   "additional_owner_reviews": [
