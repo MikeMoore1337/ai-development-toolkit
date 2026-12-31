@@ -318,7 +318,8 @@ def setup(data, known=True):
     else:
         missing = strings(data["missing_skills"])
         check(policy["status"] == ("INSTALL_MISSING" if missing else "VERIFY_TOOLS")
-              and set(skills) == set(missing), "setup consistency")
+              and len(skills) == min(3, len(missing)) and set(skills) <= set(missing)
+              and set(skills + data["remaining_skills_to_consult"]) == set(missing), "setup consistency")
     return policy["status"]
 
 
