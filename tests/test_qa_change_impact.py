@@ -317,5 +317,189 @@ class ChangeImpactTests(unittest.TestCase):
             self.assertEqual(original, output.read_bytes())
 
 
+class PytestCollectionTests(unittest.TestCase):
+    head = "b" * 40
+    path = "backend/auth/session.py"
+    exact = "tests/test_session.py::TestAuth::test_deny"
+
+    def setUp(self):
+        self.mapping = {"schema_version": 1, "entries": [{
+            "id": "session", "prefix": "backend/auth/", "check_ids": ["auth-boundary"],
+            "test_ids": [self.exact], "requirement_ids": ["AC-7"],
+        }]}
+        self.data = {"schema_version": 1, "source": "fixture-pytest", "revision": self.head,
+                     "nodeids": [self.exact]}
+
+    def plan(self, *paths):
+        return qa.plan(list(paths) or [self.path], source="LOCAL_GIT_DIFF",
+                       base="a" * 40, head=self.head, test_map=self.mapping)
+
+    def test_exact_trace_and_partial_risk_do_not_replace_the_plan(self):
+        other = "src/auth/session.py"
+        plan = self.plan(self.path, other)
+        original = copy.deepcopy(plan)
+        report = qa.add_collection_evidence(plan, self.data)
+        self.assertEqual(original, plan)
+        section = report.pop("pytest_collection")
+        self.assertEqual(original, report)
+        self.assertEqual("MATCH", section["revision_status"])
+        self.assertEqual("fixture-pytest", section["source"])
+        self.assertEqual(self.head, section["revision"])
+        self.assertEqual(self.head, section["head_sha"])
+        match = section["matches"][self.exact]
+        self.assertEqual(("FOUND", self.exact), (match["status"], match["nodeid"]))
+        self.assertEqual([{"mapping_id": "session", "check_id": "auth-boundary",
+                           "risk": "CRITICAL", "changed_paths": [self.path],
+                           "requirement_ids": ["AC-7"]}], match["links"])
+        gaps = {row["check_id"]: row["changed_paths"] for row in section["risks_without_tests"]}
+        self.assertEqual([other], gaps["auth-boundary"])
+        self.assertIn(self.path, gaps["privacy-boundary"])
+        self.assertEqual("INSUFFICIENT_EVIDENCE", report["gate"])
+        self.assertEqual(0, report["executed_tests"])
+        self.assertTrue(all(c["status"] == "NOT_RUN" for c in report["recommendations"]))
+
+    def test_names_and_parameters_are_not_inferred(self):
+        case = self.exact
+        renamed = case + "_old"
+        different_file = case.replace("tests/", "other/")
+        different_class = case.replace("TestAuth", "TestGuest")
+        self.data["nodeids"] = [different_class, different_file, case + "[a]", case + "[b]"]
+        entry = self.mapping["entries"][0]
+        entry.update(requirement_ids=[], test_ids=[
+            case, case + "[a]", case + "[absent]", renamed, "test_deny", "test_missing",
+            "AC-OPAQUE", "test_ui.spec.ts::test_deny", different_file, different_class,
+        ])
+        result = qa.add_collection_evidence(self.plan(), self.data)["pytest_collection"]
+        matches = result["matches"]
+        for key in (case + "[a]", different_file, different_class):
+            self.assertEqual(key, matches[key]["nodeid"])
+            self.assertEqual("FOUND", matches[key]["status"])
+            self.assertEqual([], matches[key]["links"][0]["requirement_ids"])
+        for key in (case, "test_deny"):
+            self.assertEqual("AMBIGUOUS", matches[key]["status"])
+            self.assertIsNone(matches[key]["nodeid"])
+        for key in (renamed, case + "[absent]"):
+            self.assertEqual("MISSING_OR_RENAMED", matches[key]["status"])
+        for key in ("test_missing", "AC-OPAQUE", "test_ui.spec.ts::test_deny"):
+            self.assertEqual("UNKNOWN", matches[key]["status"])
+
+    def test_no_credit_for_single_short_name_parameter_or_duplicate(self):
+        for ref, ids, expected in (
+            ("test_deny", [self.exact], "UNKNOWN"),
+            (self.exact, [self.exact + "[a]"], "UNKNOWN"),
+            (self.exact, [self.exact] * 2, "AMBIGUOUS"),
+            (self.exact, [], "MISSING_OR_RENAMED"),
+            (self.exact, [self.exact.lower()], "MISSING_OR_RENAMED"),
+            (self.exact, [self.exact.replace("TestAuth::", "")], "MISSING_OR_RENAMED"),
+        ):
+            with self.subTest(ref=ref, ids=ids):
+                self.mapping["entries"][0]["test_ids"] = [ref]
+                result = qa.add_collection_evidence(self.plan(), {**self.data, "nodeids": ids})["pytest_collection"]
+                self.assertEqual(expected, result["matches"][ref]["status"])
+                self.assertIsNone(result["matches"][ref]["nodeid"])
+                self.assertEqual(len(ids) - len(set(ids)), result["duplicate_count"])
+                self.assertIn("auth-boundary", {g["check_id"] for g in result["risks_without_tests"]})
+
+    def test_unverified_revision_never_clears_risk(self):
+        labelled = qa.plan([self.path], head=self.head, test_map=self.mapping)
+        for plan, revision, reason in (
+            (self.plan(), "c" * 40, "SHA_MISMATCH"),
+            (self.plan(), None, "MISSING_REVISION"),
+            (labelled, self.head, "NO_VERIFIED_HEAD"),
+        ):
+            with self.subTest(reason=reason):
+                section = qa.add_collection_evidence(plan, {**self.data, "revision": revision})["pytest_collection"]
+                self.assertEqual("UNVERIFIED", section["revision_status"])
+                self.assertEqual(reason, section["revision_reason"])
+                self.assertEqual("FOUND", section["matches"][self.exact]["status"])
+                self.assertEqual(len(plan["recommendations"]), len(section["risks_without_tests"]))
+
+    def test_missing_map_and_no_overlap_never_credit_unrelated_paths(self):
+        for plan in (qa.plan([self.path]), self.plan("backend/auth/readme.md", "other/auth.py")):
+            section = qa.add_collection_evidence(plan, self.data)["pytest_collection"]
+            self.assertEqual({}, section["matches"])
+            self.assertEqual(len(plan["recommendations"]), len(section["risks_without_tests"]))
+
+    def test_collection_applies_after_diff_hints(self):
+        with tempfile.TemporaryDirectory() as td:
+            root = Path(td)
+            (root / ".git").mkdir()
+            mapping, collection, out = (root / f"{n}.json" for n in ("map", "collection", "out"))
+            self.mapping["entries"][0]["prefix"] = "src/"
+            mapping.write_text(json.dumps(self.mapping), encoding="utf-8")
+            collection.write_text(json.dumps(self.data), encoding="utf-8")
+            patch_bytes = (b"diff --git a/src/store.py b/src/store.py\n"
+                           b"--- a/src/store.py\n+++ b/src/store.py\n"
+                           b"@@ -0,0 +1 @@\n+authorize(user)\n")
+            args = ["--root", td, "--git-base", "a" * 40, "--git-head", self.head,
+                    "--inspect-diff", "--test-map", str(mapping),
+                    "--pytest-collection", str(collection), "--output", str(out)]
+            responses = [subprocess.CompletedProcess([], 0, stdout=data, stderr=b"")
+                         for data in (b"src/store.py\x00", patch_bytes)]
+            with patch.object(qa.subprocess, "run", side_effect=responses) as run:
+                self.assertEqual(0, qa.main(args))
+                self.assertEqual(["git", "git"], [call.args[0][0] for call in run.call_args_list])
+            report = json.loads(out.read_bytes())
+            section = report["pytest_collection"]
+            self.assertEqual("MATCH", section["revision_status"])
+            self.assertEqual("FOUND", section["matches"][self.exact]["status"])
+            self.assertEqual(["src/store.py"], section["matches"][self.exact]["links"][0]["changed_paths"])
+            self.assertIn("auth-boundary", report["required_critical_check_ids"])
+            self.assertEqual(0, report["executed_tests"])
+
+    def test_expansion_budget_and_parameter_boundaries(self):
+        plan = self.plan()
+        with patch.object(qa, "MAX_MAPPED_PATH_CHARS", len(self.path)):
+            self.assertIn("pytest_collection", qa.add_collection_evidence(plan, self.data))
+        with patch.object(qa, "MAX_MAPPED_PATH_CHARS", len(self.path) - 1):
+            with self.assertRaisesRegex(qa.ImpactInputError, "expands"):
+                qa.add_collection_evidence(plan, self.data)
+        parameter = self.exact + "[a::b]"
+        self.mapping["entries"][0]["test_ids"] = [parameter]
+        result = qa.add_collection_evidence(self.plan(), {**self.data, "nodeids": [parameter]})
+        self.assertEqual(parameter, result["pytest_collection"]["matches"][parameter]["nodeid"])
+        for unsafe in ("[x]; exit", "[x]::test", "[a b]", "[a;cmd]"):
+            self.mapping["entries"][0]["test_ids"] = [self.exact + unsafe]
+            with self.assertRaises(qa.ImpactInputError):
+                self.plan()
+
+    def test_cli_with_and_without_collection_does_not_execute_or_overwrite(self):
+        with tempfile.TemporaryDirectory() as td:
+            folder = Path(td)
+            mapping, collection, out = (folder / f"{n}.json" for n in ("map", "collection", "out"))
+            mapping.write_text(json.dumps(self.mapping), encoding="utf-8")
+            self.data.pop("revision")
+            collection.write_text(json.dumps(self.data), encoding="utf-8")
+            args = ["--paths", self.path, "--test-map", str(mapping)]
+            baseline = folder / "base.json"
+            with patch.object(qa.subprocess, "run", side_effect=AssertionError("unexpected process")):
+                self.assertEqual(0, qa.main(args + ["--output", str(baseline)]))
+                opts = args + ["--pytest-collection", str(collection), "--output", str(out)]
+                self.assertEqual(0, qa.main(opts))
+                before = out.read_bytes()
+                self.assertEqual(2, qa.main(opts))
+                self.assertEqual(before, out.read_bytes())
+            report = json.loads(before)
+            self.assertEqual("UNVERIFIED", report.pop("pytest_collection")["revision_status"])
+            self.assertEqual(json.loads(baseline.read_bytes()), report)
+
+    def test_invalid_inputs_fail_closed_without_writing(self):
+        with tempfile.TemporaryDirectory() as td:
+            collection, out = Path(td) / "in", Path(td) / "out"
+            for value in (b"{", b"\\xff", b"[" * 1500 + b"]" * 1500, b'{"revision":null,"revision":null}',
+                          b"x" * (qa.COLLECTION_MAX_BYTES + 1)):
+                collection.write_bytes(value)
+                self.assertEqual(2, qa.main(["--paths", self.path, "--pytest-collection",
+                                             str(collection), "--output", str(out)]))
+                self.assertFalse(out.exists())
+        for fields in ({"schema_version": True}, {"revision": "HEAD"}, {"source": "a\nb"},
+                       {"run": "pytest"}, {"nodeids": "test"}, {"nodeids": [1]},
+                       {"nodeids": [self.exact] * (qa.COLLECTION_MAX_ITEMS + 1)},
+                       *({"nodeids": [s]} for s in ("", "test", "../a.py::test", "/a.py::test",
+                          "x.py::test\n", "x.py::test[", "x.py::test;ls", "a.py::" + "t" * 1100))):
+            with self.subTest(fields=list(fields)), self.assertRaises(qa.ImpactInputError):
+                qa.add_collection_evidence(self.plan(), {**self.data, **fields})
+
+
 if __name__ == "__main__":
     unittest.main()

@@ -21,3 +21,7 @@ Do not claim that a text search is a complete call graph. Do not expand to every
 ## Handoff contract
 
 `changed path | affected consumer | evidence | compatibility risk | focused regression | uninspected boundary`
+
+## Regression evidence
+
+For an ordinary request to check a PR's regression results, identify the exact base and head and inspect the change first. Use available owner mappings and offline evidence with scripts/qa_change_impact.py (see docs/QA_CHANGE_IMPACT.md). Never run collection or import the target to fill gaps. Compare each risk and path to the exact collected nodeid and each XML observation. Show declared versus embedded revision and missing provenance. Separate passed, failed, errored, skipped, missing, ambiguous, stale and conflicting evidence. Preserve prior failures. Report missing paths and propose only the tests that address those gaps. A skipped denial test still needs a denial check even if the happy path passed.

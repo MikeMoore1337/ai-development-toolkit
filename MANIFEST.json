@@ -847,5 +847,11 @@
     "runtime_state": "CLIENT_RUNTIME_NOT_VERIFIED",
     "external_ecc_runtime_required": false,
     "mcp_tool": "toolkit_preflight_parallel_plan"
+  },
+  "qa_change_impact": {
+    "script": "scripts/qa_change_impact.py",
+    "optional_inputs": ["--test-map", "--pytest-collection", "--junit-xml", "--junit-sha"],
+    "executes_tests": false,
+    "guide": "docs/QA_CHANGE_IMPACT.md"
   }
 }

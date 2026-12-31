@@ -19,3 +19,5 @@ Deliver: `change -> affected surface -> failure mode -> test -> remaining uncert
 ## Worked example and failure checks
 
 Use the [task-specific field guide](references/FIELD_GUIDE.md) when the case involves multiple states, boundaries, missing evidence or an independent handoff. Its scenarios are synthetic, not proof of executed tests. For a simple case, apply the procedure above and do not load extra material.
+
+When regression evidence is supplied, trace changed files and risks through the owner's map, collected pytest IDs and JUnit results at the reviewed SHA. Follow the field guide. Report unresolved checks and the smallest additional tests needed. Never infer execution from collection or relax required gates.
