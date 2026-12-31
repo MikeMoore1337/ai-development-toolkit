@@ -51,9 +51,21 @@ def validate_schema(tools, side):
                   and spec["maxLength"] == LIMITS[key] and spec["pattern"] == r"\S", "schema " + key)
 
 
+def strict_rpc_json(text):
+    def unique(pairs):
+        obj = dict(pairs)
+        check(len(obj) == len(pairs), "rpc duplicate key")
+        return obj
+
+    def reject_constant(_):
+        raise Failure("rpc non-finite number")
+
+    return json.loads(text, object_pairs_hook=unique, parse_constant=reject_constant)
+
+
 def unpack(line, seq):
     check(line.endswith(b"\n"), "rpc EOF")
-    msg = json.loads(line.decode("utf8"))
+    msg = strict_rpc_json(line.decode("utf8"))
     check(msg["jsonrpc"] == "2.0" and type(msg["id"]) is int and msg["id"] == seq
           and "error" not in msg and isinstance(msg.get("result"), dict), "rpc envelope")
     return msg["result"]
@@ -68,7 +80,7 @@ def result(body, invalid=None):
         return
     check(body.get("isError", False) is False, "unexpected tool error")
     data = body["structuredContent"]
-    check(isinstance(data, dict) and json.loads(item["text"]) == data, "structured content")
+    check(isinstance(data, dict) and strict_rpc_json(item["text"]) == data, "structured content")
     return data
 
 
@@ -197,6 +209,7 @@ def cases(report):
 
     report["datasets"]["gold"] = digest(json.dumps(GOLD).encode())
     for i, (target, ru, en) in enumerate(GOLD, 1):
+        check(isinstance(target, str) and target.strip(), "invalid gold target")
         for lang, q in zip(("ru", "en"), (ru, en)):
             bad = ["seo-audit"] if i in (4, 5) else []
             if target == "exclude":
@@ -225,6 +238,8 @@ def cases(report):
         for lang, q in zip(("ru", "en"), (ru, en)):
             put("pairs", key + lang, q, hypothesis=hypothesis,
                 forbidden=["seo-audit"] if key in ("U02", "N10") else [])
+    check(all(rows[f"pairs/{key}{lang}"]["forbidden"] for key in ("U02", "N10")
+              for lang in ("ru", "en")), "lost pair prohibition")
     check(sum(x["group"] == "pairs" for x in rows.values()) == 48, "pair inventory")
     return rows
 
@@ -556,7 +571,7 @@ async def verify(report, args):
                   sha=subprocess.check_output(["git", "rev-parse", "HEAD"], cwd=ROOT, text=True).strip())
     rows = cases(report)
     report["discovered"] = len(rows)
-    mandatory = {k for k, v in rows.items() if v.get("target") or v["forbidden"]}
+    mandatory = {k for k, v in rows.items() if "target" in v or v["forbidden"]}
     selected = [k for k in rows if args.mode == "all" or
                 (k in mandatory if args.mode == "required" else rows[k]["group"] != "gold")]
     report["planned"] = len(selected)

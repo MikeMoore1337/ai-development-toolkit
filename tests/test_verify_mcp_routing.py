@@ -44,6 +44,9 @@ class RoutingCheck(unittest.TestCase):
             self.assertEqual(2, self.invoke()[0])
         with patch.object(v, "GOLD", v.GOLD[:-1]):
             self.assertEqual(2, self.invoke()[0])
+        with patch.object(v, "GOLD", [("", *v.GOLD[0][1:]), *v.GOLD[1:]]):
+            with self.assertRaisesRegex(v.Failure, "gold target"):
+                v.cases({"datasets": {}})
         original = Path.read_bytes
 
         def duplicate(path):
@@ -61,6 +64,12 @@ class RoutingCheck(unittest.TestCase):
             v.unpack(b'{"jsonrpc":"2.0","id":true,"result":{}}\n', 1)
         with self.assertRaises(v.Failure):
             v.unpack(b'{"jsonrpc":"2.0","id":1,"error":{}}\n', 1)
+
+    def test_ambiguous_rpc(self):
+        for message in (b'{"jsonrpc":"2.0","id":9,"id":1,"result":{}}\n',
+                        b'{"jsonrpc":"2.0","id":1,"result":{"v":NaN}}\n'):
+            with self.subTest(message=message), self.assertRaises(v.Failure):
+                v.unpack(message, 1)
 
     def test_mutated_responses(self):
         original = v.Client.call
