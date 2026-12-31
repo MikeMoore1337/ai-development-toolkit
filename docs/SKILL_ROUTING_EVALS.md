@@ -189,3 +189,19 @@ python -m unittest tests.test_skill_routing_holdout_342 -v
 ```
 
 Record per-language `primary`, `auxiliary`, `abstained`, and `forbidden_selected` separately. Results are offline lexical advice, **not** L4/L5 client invocation, native skill activation, or L6 outcome. Additional client evidence belongs to #343; conditional zero-spend L6 is #344. The original 48-case benchmark from #296 remains unchanged.
+
+## Real MCP regression checks (#604)
+
+After adding a skill or changing selection rules, run this from a trusted Git checkout with Python 3.12+ and Git. Both local adapters use the complete checkout. No installed client, account, model, network service or installation is needed.
+
+```sh
+python scripts/verify_mcp_routing.py --json before.json
+# After editing
+python scripts/verify_mcp_routing.py --compare before.json --json after.json
+```
+
+The default is `--mode all`. Use `required` for approved examples, explicit bans, setup, boundaries and diagnostics contracts, or `diagnostic` for the six lexical fixture sets and bilingual pairs. Each RPC has a configurable `--timeout 30` in seconds (1–120). Unlike skill_routing_eval.py this checks actual stdio tool results. Exit 1 indicates failed cases. Exit 2 covers incomplete runs, protocol, data and preflight failures. A contract or explicit ban still blocks inside diagnostic data.
+
+Schema 1 identifies HEAD, manifest and dataset hashes, adapters, timings and per-case rows keyed by set/ID. Use a clean checkout for revision evidence. Compare differences and errors with the actual profile, mode, stage and ordered priority names on each side. Check changed inputs first. Group and language counts use compared rows for agreement, profile/mode totals for approved expectations and skill totals for any expected label in the first one or three priorities. Zero observations mean no measurement. Lexical skill labels are not profile labels. Agreement does not demonstrate accuracy, client benefit or model performance.
+
+P/R/U retain the Package 2 pairs. N was authored after Package 2. Their hypotheses are diagnostic. Inspect misses by ID, reproduce the query from the fixture, and check setup and follow-up exclusions before attributing a regression. Add bilingual approved examples to GOLD with an explicit oracle and update the inventory tests. For exploratory pairs add a unique ID, both queries and a hypothesis with its rationale. Change approved expectations only with reviewed contract evidence. Never tune against held-out phrases. Refresh provenance and checksums. Roll back the routing workflow steps by PR while retaining lexical and platform checks.
