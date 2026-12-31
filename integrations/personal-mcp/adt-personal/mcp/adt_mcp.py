@@ -329,7 +329,8 @@ def _split_explicit_prohibitions(task: str) -> tuple[str, list[str]]:
     negative_start = (
         r"(?:не\s+(?:нужен|нужна|нужно|нужны|надо|хочу|делай|проводи|создавай|проектируй|рисуй|"
         r"пиши|пишите|составляй|составляйте|генерируй|готовь|предлагай|давай|устанавливай|устанавливайте|"
-        r"используй|использовать|применяй|применять)|do\s+not|don['’]t|skip|no\s+need\s+to)\b")
+        r"используй|использовать|применяй|применять)|do\s+not|don['’]t|skip|no\s+need\s+to|"
+        r"no\s+seo[ -]audit(?=\s*(?:$|[.,:;!?])))\b")
     # A polite prefix does not turn a prohibition into a second request.
     task = re.sub(rf"^(?:пожалуйста|please),?\s+(?={negative_start})", "", task.strip(), flags=re.I)
     actionable, excluded = [], []
@@ -340,7 +341,9 @@ def _split_explicit_prohibitions(task: str) -> tuple[str, list[str]]:
         if re.match(negative_start, chunk, re.I):
             pieces = re.split(r"[:,.!?]\s*", chunk, maxsplit=1)
             excluded.append(pieces[0])
-            if len(pieces) == 2 and len(pieces[1].split()) >= 2:
+            # A standalone "No SEO audit" ends at punctuation, even before a one-word task.
+            minimum = 1 if re.fullmatch(r"no\s+seo[ -]audit", pieces[0].strip(), re.I) else 2
+            if len(pieces) == 2 and len(pieces[1].split()) >= minimum:
                 actionable.append(pieces[1])
         else:
             actionable.append(chunk)

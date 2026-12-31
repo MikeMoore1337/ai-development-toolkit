@@ -804,6 +804,12 @@
   },
   "mcp_routing": {
     "issue": 596,
+    "verification": {
+      "issue": 604,
+      "command": "python scripts/verify_mcp_routing.py",
+      "report_schema": 1,
+      "paraphrases": "fixtures/mcp_paraphrases.json"
+    },
     "decision_schema_version": 1,
     "diagnostics": {
       "schema_version": 1,

@@ -581,6 +581,24 @@ class TestToolkitMCP(unittest.TestCase):
         self.assertEqual('backend', tk.route('Review PR', profile='backend')['profile'])
         self.assertNotIn('code-review', tk.route('Skip code-review; review PR')['skills'])
 
+    def test_terminal_no_audit_is_a_prohibition_not_a_second_request(self):
+        for task in ("Check REST API. No SEO audit", "No seo-audit. Check REST API"):
+            route = self.tk.route(task)
+            self.assertEqual("backend", route["profile"])
+            self.assertNotIn("seo-audit", route["skills"])
+            self.assertTrue(route["routing_decision"]["excluded_clauses"])
+        self.manifest["profiles"]["accessibility-qa"] = ["qa-strategy"]
+        (self.path / "MANIFEST.json").write_text(json.dumps(self.manifest), encoding="utf-8")
+        tk = Toolkit(self.path)
+        for word, profile in (("WCAG", "accessibility-qa"), ("Pytest", "qa-python")):
+            with self.subTest(word=word):
+                route = tk.route("No SEO audit. " + word)
+                self.assertEqual(profile, route["profile"])
+                self.assertTrue(route["routing_decision"]["excluded_clauses"])
+                self.assertNotIn("seo-audit", route["skills"])
+        for task in ("No mouse. Check keyboard navigation", "No SEO audit results were found"):
+            self.assertFalse(self.tk.route(task)["routing_decision"]["excluded_clauses"])
+
     def test_incident_and_accessibility_are_distinct(self):
         for profile in ('observability-sre', 'accessibility-qa'):
             self.manifest['profiles'][profile] = ['qa-strategy']
