@@ -71,13 +71,22 @@ class RoutingCheck(unittest.TestCase):
             with self.subTest(message=message), self.assertRaises(v.Failure):
                 v.unpack(message, 1)
 
+    def test_text_must_be_single_and_match_json_types(self):
+        block = {"type": "text", "text": '{"ok":true}'}
+        for blocks, data in [([block, {"type": "text", "text": '{"skills":["seo-audit"]}'}], {"ok": True}),
+                             ([block], {"ok": 1})]:
+            with self.subTest(data=data), self.assertRaises(v.Failure):
+                v.result({"content": blocks, "structuredContent": data})
+
     def test_mutated_responses(self):
         original = v.Client.call
         load = v.cases
 
         def subset(report):
             data = load(report)
-            key = "gold/4en" if fault != "diagnostic" else "holdout/h01"
+            if fault == "diagnostic":
+                return {k: data[k] for k in ("holdout/h01", "pairs/N10en")}
+            key = "gold/4en"
             return {key: data[key]}
 
         async def altered(client, name, *args, **kw):
@@ -121,7 +130,7 @@ class RoutingCheck(unittest.TestCase):
                     code, report = self.invoke()
                     if fault == "diagnostic":
                         self.assertEqual(0, code, report["technical"])
-                        self.assertEqual(1, report["metrics"]["priority_mismatch"])
+                        self.assertEqual(2, report["metrics"]["priority_mismatch"])
                     else:
                         self.assertNotEqual(0, code)
                         if fault in ("skill", "profile"):

@@ -72,6 +72,7 @@ def unpack(line, seq):
 
 
 def result(body, invalid=None):
+    check(isinstance(body["content"], list) and len(body["content"]) == 1, "content block count")
     item = body["content"][0]
     check(item["type"] == "text" and isinstance(item["text"], str), "content")
     if invalid:
@@ -80,7 +81,10 @@ def result(body, invalid=None):
         return
     check(body.get("isError", False) is False, "unexpected tool error")
     data = body["structuredContent"]
-    check(isinstance(data, dict) and strict_rpc_json(item["text"]) == data, "structured content")
+    # Python equality treats True and 1 as equal even inside nested structures.
+    text = strict_rpc_json(item["text"])
+    check(isinstance(data, dict) and json.dumps(text, sort_keys=True) == json.dumps(data, sort_keys=True),
+          "structured content")
     return data
 
 
@@ -609,7 +613,8 @@ async def verify(report, args):
                         row["errors"].append(side + " " + str(exc))
                 left, right = row.get("project", {}), row.get("personal", {})
                 row["differences"] = sorted(k for k in left if left[k] != right.get(k))
-                if uid in mandatory and row["differences"]:
+                # Explicit exclusions always block. Only approved oracles require full parity.
+                if "target" in case and row["differences"]:
                     row["errors"].append("parity")
                 row["done"] = True
                 if row["errors"]:
