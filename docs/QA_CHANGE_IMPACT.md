@@ -112,3 +112,33 @@ The script uses Git's built-in diff with external diffs, textconv, color and ren
 The optional `diff_content` section reports `LOCAL_PATCH_TOKEN_HINTS_ONLY`. These content hints may **add** recommended checks, but cannot suppress checks inferred from paths or satisfy required CI. The resulting checks still show `NOT_RUN`, and `gate` remains `INSUFFICIENT_EVIDENCE`. Explicit test maps remain `OWNER_DECLARED_NOT_VERIFIED`. Even a recognized SQL token is not evidence that an actual database migration is required, its consumers are known or the patch is safe.
 
 Do not use `--inspect-diff` with `--paths`: a filename list has no verified patch content. This feature is a local, read-only analysis helper - not a complete diff parser, call graph, runtime execution, security audit or deployment gate. Run it only on source you are authorized to access.
+
+## Import pytest JUnit evidence
+
+For a change to backend/auth/session.py save this map as map.json. Set the project directory and full base SHA. Run the first three commands in a clean trusted project. Copy only collected IDs into collection.json as above with the captured revision. Run the last command from Toolkit with absolute artifact paths if needed. In GitHub Actions retain the SHA and artifacts from the same trusted job, analyze even after failures with `if: always()`, and keep required checks intact. Never infer a historical run SHA from today's checkout.
+
+```json
+{"schema_version":1,"entries":[{"id":"auth","prefix":"backend/auth/","check_ids":["auth-boundary"],"requirement_ids":["AC-1"],"test_ids":["test_demo.py::test_ok","test_demo.py::test_skip","test_demo.py::test_deleted"]}]}
+```
+
+Bash
+
+```bash
+HEAD_SHA=$(git rev-parse HEAD)
+python -m pytest --collect-only -q
+python -m pytest --junitxml=run.xml
+python scripts/qa_change_impact.py --root "$PROJECT" --git-base "$BASE" --git-head "$HEAD_SHA" --test-map map.json --pytest-collection collection.json --junit-xml run.xml --junit-sha "$HEAD_SHA"
+```
+
+PowerShell
+
+```powershell
+$HeadSha = git rev-parse HEAD
+python -m pytest --collect-only -q
+python -m pytest --junitxml=run.xml
+python scripts/qa_change_impact.py --root $Project --git-base $Base --git-head $HeadSha --test-map map.json --pytest-collection collection.json --junit-xml run.xml --junit-sha $HeadSha
+```
+
+Use up to eight --junit-xml files with one shared declared SHA or per-file suite properties (git_sha, sha, commit_sha, revision, commit, GITHUB_SHA or CI_COMMIT_SHA). Conflicting values block credit. Neither source authenticates the artifact. Only an exact Git head matching both collection and result counts. Without SHA expect REVISION_NOT_VERIFIED. A different run SHA gives STALE. In this example PASSED plus SKIPPED and MISSING_OR_RENAMED leave auth unconfirmed. NOT_RUN means no linked observation in supplied evidence. The plan stays unchanged. Read junit.tests and junit.summary for imported evidence. All linked tests must pass and cover all paths for check credit. This measures recommendations only.
+
+Supply complete pytest identities. Exact nodeid metadata must agree with the name and supplied path/class. Otherwise match dotted module and classes plus exact parametrized name, constrained by file when present. Partial collections can hide collisions. Parameter aliases are local to the report. Use safe labels. Byte-identical files count once. Attempts count linked testcase records, distinct run_id values indicate declared runs, order is unknown. A mixed outcome retains all observations. UTF-8 pytest XML only, 4 MiB, 30,000 elements and depth 16 per file. DTDs, comments, extensions and linked inputs are refused. Logs and timing are ignored. Reproduce the isolated example with `python -m unittest discover -s tests -p test_qa_change_impact_junit.py -v` with pytest installed.

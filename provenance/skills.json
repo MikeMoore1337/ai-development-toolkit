@@ -13428,6 +13428,26 @@
       "notes": "Synthetic offline QA checks and negative path scenarios. No real YFC/Hermes/Second Brain test execution."
     },
     {
+      "id": "qa-603-tests-test-qa-change-impact-junit-py",
+      "path": "tests/test_qa_change_impact_junit.py",
+      "name": "test_qa_change_impact_junit.py",
+      "kind": "test",
+      "author": "Toolkit maintainers (claimed)",
+      "origin": "original",
+      "source_url": null,
+      "source_reference": null,
+      "source_revision": null,
+      "license": "MIT",
+      "distribution_basis": "Repository MIT declaration; independent chain of title not verified",
+      "attribution_required": false,
+      "attribution_path": null,
+      "status": "documented",
+      "evidence": "docs/QA_CHANGE_IMPACT.md",
+      "last_reviewed": "2026-12-31",
+      "distribution": "included",
+      "notes": "Synthetic JUnit fixtures and an optional isolated pytest example."
+    },
+    {
       "id": "qa-191-tests-test-qa-diff-signals-py",
       "path": "tests/test_qa_diff_signals.py",
       "name": "test_qa_diff_signals.py",

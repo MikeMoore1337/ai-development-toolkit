@@ -112,3 +112,33 @@ python scripts/qa_change_impact.py --root /path/to/repo --git-base BASE_40_SHA -
 Раздел `diff_content` честно помечен `LOCAL_PATCH_TOKEN_HINTS_ONLY`. Сигналы могут **добавить** рекомендованные тесты, но не снимают предыдущие требования, не подтверждают CI и не разрешают деплой. Статусы остаются `NOT_RUN`, итоговый gate - `INSUFFICIENT_EVIDENCE`, ID тестов из карты - `OWNER_DECLARED_NOT_VERIFIED`. Даже при обнаружении SQL-токена нет доказательства, что реальная миграция требуется, все потребители известны или изменение безопасно.
 
 `--inspect-diff` недоступен с `--paths`: список файлов не предоставляет подтверждённого содержимого патча. Инструмент не является полным парсером кода, графом вызовов, аудитом безопасности или тестовым раннером. Использовать только на коде, к которому имеется разрешённый доступ.
+
+## Импорт результатов pytest JUnit
+
+Для изменения backend/auth/session.py сохраните карту в map.json. Задайте каталог проекта и полный SHA базы. Первые три команды выполните в чистом доверенном проекте. Перенесите только собранные nodeid в collection.json по образцу выше с зафиксированной ревизией. Последнюю команду выполните из Toolkit, при необходимости задайте абсолютные пути к файлам. В GitHub Actions сохраняйте SHA и файлы из одного доверенного задания. Анализируйте их и после ошибок через `if: always()`, сохраняя обязательные проверки. Не подставляйте текущий SHA для старого запуска.
+
+```json
+{"schema_version":1,"entries":[{"id":"auth","prefix":"backend/auth/","check_ids":["auth-boundary"],"requirement_ids":["AC-1"],"test_ids":["test_demo.py::test_ok","test_demo.py::test_skip","test_demo.py::test_deleted"]}]}
+```
+
+Bash
+
+```bash
+HEAD_SHA=$(git rev-parse HEAD)
+python -m pytest --collect-only -q
+python -m pytest --junitxml=run.xml
+python scripts/qa_change_impact.py --root "$PROJECT" --git-base "$BASE" --git-head "$HEAD_SHA" --test-map map.json --pytest-collection collection.json --junit-xml run.xml --junit-sha "$HEAD_SHA"
+```
+
+PowerShell
+
+```powershell
+$HeadSha = git rev-parse HEAD
+python -m pytest --collect-only -q
+python -m pytest --junitxml=run.xml
+python scripts/qa_change_impact.py --root $Project --git-base $Base --git-head $HeadSha --test-map map.json --pytest-collection collection.json --junit-xml run.xml --junit-sha $HeadSha
+```
+
+До восьми файлов --junit-xml могут иметь общий заявленный SHA либо свойства набора в каждом файле (git_sha, sha, commit_sha, revision, commit, GITHUB_SHA или CI_COMMIT_SHA). Конфликт блокирует зачёт. Ни один источник не удостоверяет происхождение файла. Для зачёта коллекция и результат должны совпасть с проверенным Git head. Без SHA будет REVISION_NOT_VERIFIED, при другой ревизии запуска — STALE. В примере PASSED вместе с SKIPPED и MISSING_OR_RENAMED оставляют проверку авторизации открытой. NOT_RUN означает отсутствие связанного результата в переданных данных. План сохраняется. Смотрите junit.tests и junit.summary. Для зачёта нужны успех всех связанных тестов и проверка всех путей. Сводка относится только к рекомендациям.
+
+Передавайте полные идентификаторы pytest. Явный nodeid должен согласоваться с именем и указанными путём и классом. Иначе сравниваются модуль и классы через точку, точное имя с параметрами и путь при наличии. Частичная коллекция может скрыть совпадения. Псевдонимы параметров действуют внутри отчёта. Используйте безопасные метки. Идентичные файлы учитываются один раз. Попытки считаются по связанным testcase, разные run_id обозначают заявленные запуски, порядок неизвестен. При конфликте сохраняются все наблюдения. Только XML pytest в UTF-8 до 4 МиБ, 30 000 элементов и глубины 16 на файл. DTD, комментарии, расширения и ссылки запрещены. Логи и время игнорируются. Для воспроизведения в изоляции с установленным pytest выполните `python -m unittest discover -s tests -p test_qa_change_impact_junit.py -v`.

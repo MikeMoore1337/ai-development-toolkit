@@ -8,7 +8,9 @@ reading proprietary project files or accessing the network.
 from __future__ import annotations
 
 import argparse
-from collections import Counter
+from collections import Counter, defaultdict
+import hashlib
+import xml.etree.ElementTree as ET
 import json
 from pathlib import Path, PurePosixPath
 import re
@@ -202,8 +204,7 @@ def _unique_fields(pairs: list[tuple]) -> dict:
 def _read_collection_json(path: Path) -> dict:
     """Read data only. Resolve neither test paths nor imports from the supplied list."""
     try:
-        if not path.is_file():
-            raise ImpactInputError("Expected a regular pytest collection file")
+        _regular_input(path)
         with path.open("rb") as handle:
             raw = handle.read(COLLECTION_MAX_BYTES + 1)
         if len(raw) > COLLECTION_MAX_BYTES:
@@ -337,14 +338,15 @@ def _valid_reference(value: str, kind: str) -> bool:
 def load_test_map(path: Path) -> dict:
     """Load bounded JSON; neither infer nor execute any test command."""
     try:
+        _regular_input(path)
         with path.open("rb") as handle:
             raw = handle.read(MAPPING_MAX_BYTES + 1)
         if len(raw) > MAPPING_MAX_BYTES:
             raise ImpactInputError("Test map too large")
-        data = json.loads(raw.decode("utf-8"))
+        data = json.loads(raw.decode("utf-8"), object_pairs_hook=_unique_fields)
     except ImpactInputError:
         raise
-    except (OSError, UnicodeError, ValueError) as exc:
+    except (OSError, UnicodeError, ValueError, RecursionError) as exc:
         raise ImpactInputError("Test map is unreadable or invalid JSON") from exc
     return validate_test_map(data)
 
@@ -548,6 +550,225 @@ def add_content_evidence(report: dict, inspection: dict,
     return enriched
 
 
+XML_LIMIT = 4 * 1024 * 1024
+XML_CHILDREN = {
+    "testsuites": {"testsuite"},
+    "testsuite": {"testsuite", "testcase", "properties", "system-out", "system-err"},
+    "testcase": {"properties", "failure", "error", "skipped", "system-out", "system-err"},
+    "properties": {"property"},
+}
+
+
+def _regular_input(path):
+    # Reject redirected ancestors too, before opening any supplied evidence.
+    path = path.absolute()
+    for part in (path, *path.parents):
+        if part.is_symlink() or getattr(part, "is_junction", lambda: False)():
+            raise ImpactInputError("Linked evidence path")
+    if not path.is_file() or (sys.platform == "win32" and ":" in str(path)[len(path.drive):]):
+        raise ImpactInputError("Expected regular evidence file")
+
+
+def _xml(raw):
+    try:
+        text = raw.decode("utf-8-sig")
+        text = re.sub(r"""^<\?xml\s+version=["']1\.0["'](?:\s+encoding=["']utf-8["'])?\s*\?>""",
+                      "", text, flags=re.I)
+        if "<!" in text or "<?" in text or "\0" in text:
+            raise ImpactInputError("Unsupported XML declaration")
+        parser = ET.XMLPullParser(["start", "end"])
+        stack = []
+        root = None
+        count = 0
+        for offset in range(0, len(text), 8192):
+            parser.feed(text[offset:offset + 8192])
+            for event, elem in parser.read_events():
+                if event == "end":
+                    stack.pop()
+                    continue
+                count += 1
+                allowed = XML_CHILDREN.get(stack[-1], ()) if stack else ("testsuite", "testsuites")
+                if count > 30000 or len(stack) >= 16 or elem.tag not in allowed:
+                    raise ImpactInputError("Unsupported or excessive JUnit elements")
+                if not stack:
+                    root = elem
+                stack.append(elem.tag)
+        parser.close()
+        return root
+    except (UnicodeError, ET.ParseError) as exc:
+        raise ImpactInputError("Invalid JUnit XML") from exc
+
+
+def _metadata(root, keys):
+    values = [value for e in root.iter() for key, value in e.attrib.items() if key in keys]
+    values.extend(e.get("value", e.text or "") for e in root.iter("property") if e.get("name") in keys)
+    return set(values)
+
+
+def _revision(root, declared, section):
+    keys = {"sha", "git_sha", "commit_sha", "revision", "GITHUB_SHA", "CI_COMMIT_SHA", "commit"}
+    embedded = _metadata(root, keys)
+    # A testcase-local property cannot attest the other tests in a file.
+    groups = [root] if root.tag == "testsuite" else list(root)
+    complete = bool(groups) and all(
+        keys.intersection(g.attrib) or any(p.get("name") in keys for p in g.findall("./properties/property"))
+        for g in groups)
+    revisions = embedded | ({declared} if declared else set())
+    if any(not SHA_RE.fullmatch(v) for v in revisions):
+        raise ImpactInputError("Invalid JUnit SHA")
+    sha = next(iter(revisions)) if len(revisions) == 1 else None
+    if len(revisions) > 1:
+        state = "CONFLICTING_REVISIONS"
+    elif sha and section["head_sha"] != "UNKNOWN" and sha != section["head_sha"]:
+        state = "STALE"
+    elif not sha or (not declared and not complete) or section["revision_status"] != "MATCH":
+        state = "REVISION_NOT_VERIFIED"
+    else:
+        state = "MATCH"
+    return {"revision": sha, "revision_status": state, "declared_sha": declared,
+            "embedded_shas": sorted(embedded), "provenance": "NOT_INDEPENDENTLY_VERIFIED"}
+
+
+def _junit_index(nodeids):
+    index = defaultdict(set)
+    for node in nodeids:
+        base, sep, suffix = node.partition("[")
+        path, *parts = base.split("::")
+        name = parts.pop() + sep + suffix
+        cls = ".".join([path[:-3].replace("/", "."), *parts])
+        for file in ("", path):
+            for classname in ("", cls):
+                index[file, classname, name].add(node)
+    return index
+
+
+def _case(case, index, uncertain):
+    name = case.get("name", "")
+    cls = case.get("classname", "")
+    path = case.get("file", "").replace("\\", "/")
+    if (not name or any(len(v) > MAX_NODEID_LENGTH or not v.isprintable()
+                        for v in (name, cls, path))
+            or path and _pytest_base(path + "::test") is None):
+        raise ImpactInputError("Invalid JUnit identity")
+    ids = _metadata(case, {"nodeid", "pytest_nodeid"})
+    if any(_pytest_base(v) is None for v in ids):
+        raise ImpactInputError("Invalid JUnit nodeid")
+    candidates = index.get((path, cls, name), set())
+    if ids:
+        if len(ids) != 1 or not ids <= candidates:
+            raise ImpactInputError("Conflicting JUnit identity")
+        candidates = ids
+    elif not cls or len(candidates) != 1:
+        uncertain.add((path, cls, name))
+        return None, "AMBIGUOUS" if len(candidates) > 1 else "UNKNOWN"
+    outcomes = {"failure": "FAILED", "error": "ERROR", "skipped": "SKIPPED"}
+    states = {outcomes[e.tag] for e in case if e.tag in outcomes}
+    result = next(iter(states), "PASSED") if len(states) <= 1 else "CONFLICTING_RESULTS"
+    if case.get("status", "run") != "run" or "result" in case.attrib or (case.text or "").strip():
+        result = "UNKNOWN"
+    return next(iter(candidates)), result
+
+
+def _coverage(report, results):
+    checks = {c["id"]: c for c in report["recommendations"]}
+    covered = defaultdict(set)
+    blocked = set()
+    for node, match in report["pytest_collection"]["matches"].items():
+        for link in match["links"]:
+            cid = link["check_id"]
+            if results[node]["status"] == "PASSED":
+                covered[cid].update(link["changed_paths"])
+            else:
+                blocked.add(cid)
+    gaps = sorted(cid for cid, c in checks.items()
+                  if cid in blocked or not c["changed_paths"] or set(c["changed_paths"]) - covered[cid])
+    missing = report["pytest_collection"]["risks_without_tests"]
+    return {"unique_tests": sum(m["status"] == "FOUND" for m in report["pytest_collection"]["matches"].values()),
+            "attempts": sum(len(r["observations"]) for r in results.values()),
+            "risks": len({c["risk"] for c in checks.values()}),
+            "confirmed_checks": len(checks) - len(gaps), "unconfirmed_checks": len(gaps),
+            "checks_without_tests": len(missing), "unconfirmed_check_ids": gaps}
+
+
+def add_junit(report, collection, files, declared):
+    section = report["pytest_collection"]
+    if len(files) > 8 or declared is not None and not SHA_RE.fullmatch(declared):
+        raise ImpactInputError("Invalid report count or SHA")
+    index = _junit_index(collection["nodeids"])
+    sources, attempts, unresolved = {}, defaultdict(list), Counter()
+    uncertain = set()
+    duplicates = 0
+    for path in files:
+        _regular_input(path)
+        with path.open("rb") as stream:
+            raw = stream.read(XML_LIMIT + 1)
+        if len(raw) > XML_LIMIT:
+            raise ImpactInputError("JUnit XML too large")
+        digest = hashlib.sha256(raw).hexdigest()
+        if digest in sources:
+            duplicates += 1
+            continue
+        root = _xml(raw)
+        sources[digest] = _revision(root, declared, section)
+        runs = _metadata(root, {"run_id"})
+        sources[digest]["run"] = (hashlib.sha256(next(iter(runs)).encode()).hexdigest()
+                                  if len(runs) == 1 else None)
+        for case in root.iter("testcase"):
+            node, result = _case(case, index, uncertain)
+            if not node:
+                unresolved[result] += 1
+            elif node in section["matches"]:
+                attempts[node].append({"source": digest, "result": result})
+    unclear = {}
+    for key in sorted(uncertain):
+        for node in index.get(key, ()):
+            if len(index[key]) > 1:
+                unclear[node] = "AMBIGUOUS"
+            else:
+                unclear.setdefault(node, "UNKNOWN")
+    results = {}
+    for ref, match in section["matches"].items():
+        rows = sorted(attempts[ref], key=lambda r: (r["source"], r["result"]))
+        outcomes = {r["result"] for r in rows}
+        revisions = {sources[r["source"]]["revision_status"] for r in rows}
+        runs = {sources[r["source"]]["run"] for r in rows} - {None}
+        if match["status"] != "FOUND":
+            status = match["status"]
+        elif ref in unclear:
+            status = unclear[ref]
+        elif not rows:
+            status = "NOT_RUN"
+        elif len(outcomes) > 1:
+            status = "CONFLICTING_RESULTS"
+        elif revisions != {"MATCH"}:
+            status = next(iter(revisions)) if len(revisions) == 1 else "REVISION_NOT_VERIFIED"
+        else:
+            status = next(iter(outcomes))
+        results[ref] = {"status": status, "observations": rows, "distinct_runs": len(runs),
+                        "possible_flake": "PASSED" in outcomes and bool({"FAILED", "ERROR"} & outcomes)}
+    report["junit"] = {"sources": sources, "duplicate_reports": duplicates,
+                       "unresolved": dict(unresolved), "tests": results, "summary": _coverage(report, results)}
+
+
+def _hide_parameters(report):
+    aliases = {}
+    for candidate in report["declared_test_candidates"]:
+        node = candidate["test_id"]
+        if "[" in node:
+            aliases.setdefault(node, node.partition("[")[0] + f"[#{len(aliases) + 1}]")
+            candidate["test_id"] = aliases[node]
+    matches = report["pytest_collection"]["matches"]
+    for node, alias in aliases.items():
+        if node in matches:
+            match = matches[alias] = matches.pop(node)
+            if match["nodeid"]:
+                match["nodeid"] = alias
+            if "junit" in report:
+                tests = report["junit"]["tests"]
+                tests[alias] = tests.pop(node)
+
+
+
 def main(argv: list[str] | None = None) -> int:
     p = argparse.ArgumentParser(description=__doc__)
     group = p.add_mutually_exclusive_group(required=True)
@@ -560,6 +781,8 @@ def main(argv: list[str] | None = None) -> int:
     p.add_argument("--test-map", type=Path, help="Optional owner-supplied, read-only test ID mapping JSON")
     p.add_argument("--pytest-collection", type=Path,
                    help="Compare mapped IDs with an existing pytest collection JSON without running tests")
+    p.add_argument("--junit-xml", type=Path, action="append", help="Existing pytest XML, repeat up to eight times")
+    p.add_argument("--junit-sha", help="Explicit revision shared by supplied XML files")
     p.add_argument("--output", type=Path, help="Write a new report file (never overwrite)")
     args = p.parse_args(argv)
     try:
@@ -581,7 +804,15 @@ def main(argv: list[str] | None = None) -> int:
             )
             report = add_content_evidence(report, inspection, declared)
         if args.pytest_collection is not None:
-            report = add_collection_evidence(report, _read_collection_json(args.pytest_collection))
+            collection = _read_collection_json(args.pytest_collection)
+            report = add_collection_evidence(report, collection)
+            if args.junit_xml:
+                add_junit(report, collection, args.junit_xml, args.junit_sha)
+            _hide_parameters(report)
+        elif args.junit_xml:
+            raise ImpactInputError("JUnit requires --pytest-collection")
+        if args.junit_sha is not None and not args.junit_xml:
+            raise ImpactInputError("--junit-sha requires XML")
         payload = json.dumps(report, ensure_ascii=False, indent=2, sort_keys=True) + "\n"
         if args.output is None:
             print(payload, end="")
