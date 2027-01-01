@@ -493,6 +493,7 @@ def hypothesis_matches(label, r, data, stage, prep):
     if label.startswith("EXPORT_PROMPT"):
         return (r["mode"] == "EXPORT_PROMPT" and r["profile"] == "prompt-refinement"
                 and priority == ["prompt-refinement"] and r["visual"] == "none"
+                and stage.get("visual_gate") == "NOT_REQUIRED_BY_ROUTER"
                 and not r["review"] and status not in UNKNOWN)
     if r["mode"] != "FULFILL_REQUEST" or r["profile"] == "prompt-refinement":
         return False

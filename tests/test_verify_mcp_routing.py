@@ -194,7 +194,7 @@ class RoutingCheck(unittest.TestCase):
     def test_wrong_semantics_are_diagnostic_even_when_the_adapters_agree(self):
         original, load = v.Client.call, v.cases
         ids = ["R01en", "N04en", "N03en", "R02ru", "R04ru", "R01ru", "U03en", "U04ru",
-               "N11en", "N11ru", "N06ru"]
+               "N11en", "N11ru", "N06ru", "P02en"]
         rows = load({"datasets": {}})
         queries = {rows["pairs/" + key]["query"]: key for key in ids}
 
@@ -220,6 +220,8 @@ class RoutingCheck(unittest.TestCase):
                     body["secondary_profiles"].append("accessibility-qa")
             if name == "prepare_stage" and key == "R01ru":
                 body["review_only"] = False
+            if name == "prepare_stage" and key == "P02en":
+                body["visual_gate"] = "APPROVAL_REQUIRED"
             if name == "prepare_stage" and key == "N11en":
                 body["loaded_skills"][0]["name"] = "implementation"
             if name == "prepare_task" and key == "N11ru":
