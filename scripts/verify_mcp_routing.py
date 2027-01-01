@@ -200,10 +200,10 @@ GOLD = [
 
 def cases(report):
     rows = {}
-    def put(group, key, query, **fields):
+    def put(group, key, query, language=None, **fields):
         uid = group + "/" + key
         check(re.fullmatch("[a-zA-Z0-9_-]+", key) and uid not in rows and isinstance(query, str) and query.strip(), "duplicate or invalid case")
-        rows[uid] = dict(query=query, language="ru" if re.search("[а-яА-ЯёЁ]", query) else "en",
+        rows[uid] = dict(query=query, language=language or ("ru" if re.search("[а-яА-ЯёЁ]", query) else "en"),
                          group=group, **fields)
 
     def read(name):
@@ -218,7 +218,7 @@ def cases(report):
             bad = ["seo-audit"] if i in (4, 5) else []
             if target == "exclude":
                 bad = ["seo-audit", "security-testing"]
-            put("gold", str(i) + lang, q, target=target, forbidden=bad)
+            put("gold", str(i) + lang, q, language=lang, target=target, forbidden=bad)
     check(len(GOLD) == 34 and len({r["query"] for r in rows.values()}) == 68, "gold inventory")
     for group, size in SETS.items():
         data = read("skill_routing_" + group)["cases"]
@@ -240,7 +240,7 @@ def cases(report):
           "negative inventory")
     for key, ru, en, hypothesis in read("mcp_paraphrases")["pairs"]:
         for lang, q in zip(("ru", "en"), (ru, en)):
-            put("pairs", key + lang, q, hypothesis=hypothesis,
+            put("pairs", key + lang, q, language=lang, hypothesis=hypothesis,
                 forbidden=["seo-audit"] if key in ("U02", "N10") else [])
     check(all(rows[f"pairs/{key}{lang}"]["forbidden"] for key in ("U02", "N10")
               for lang in ("ru", "en")), "lost pair prohibition")
@@ -352,6 +352,7 @@ async def exercise(c, side, case, row, sha):
     r["stage"] = stage["stage_profile"]
     r["deferred_skills"] = strings(stage["deferred_skills"])
     responses = [data, stage]
+    prep = None
     if bad:
         responses.append(await c.call("prepare_stage", task=q, stage="Implement backend API and pytest tests",
                                       requested_skills=sorted(bad)))
@@ -373,7 +374,7 @@ async def exercise(c, side, case, row, sha):
         check(s["project_files_changed"] is False and not s["load_errors"], "stage failure")
     r["violations"] = sorted(bad.intersection(set().union(*map(recommendations, responses))))
     if "hypothesis" in case:
-        r["hypothesis_match"] = hypothesis_matches(case["hypothesis"], r)
+        r["hypothesis_match"] = hypothesis_matches(case["hypothesis"], r, data, stage, prep)
     check(not r["violations"], "forbidden")
     check(r["stage"] == data["routing_decision"]["primary_profile"], "stage drift")
     if target == "audit":
@@ -466,22 +467,69 @@ async def explain(c, side, report):
           and "контекст_604" not in json.dumps(e, ensure_ascii=False), "diagnostics")
 
 
-def hypothesis_matches(label, r):
+def hypothesis_matches(label, r, data, stage, prep):
+    """Score only the diagnostic claim. Project exposes policy, Personal also prepares."""
+    status = r["status"]
+    priority = r["priority"][:1]
+    decision = data["routing_decision"]
+    # These probes start with no consulted guidance. Check the actual load as
+    # well as the recommendation, even if the two adapters agree with each other.
+    primary = decision["primary_skills"]
+    if (r["violations"] or stage.get("review_only") != r["review"]
+            or r["stage"] != decision["primary_profile"]
+            or [item.get("name") for item in stage["loaded_skills"]] != primary):
+        return False
+    if status not in UNKNOWN and (not priority or priority != primary
+                                  or priority[0] not in r["skills"]):
+        return False
+    if prep is not None:
+        loaded = [item.get("name") for item in prep["loaded_skills"]]
+        if (prep.get("review_only") != r["review"] or prep.get("visual_phase") != r["visual"]
+                or loaded[:1] != primary or not set(loaded) <= set(r["skills"])):
+            return False
+    if r["restriction"] and (data["required_setup_policy"].get("mode") != "GUIDANCE_ONLY"
+                             or (prep is not None and r.get("setup") != "GUIDANCE_ONLY")):
+        return False
     if label.startswith("EXPORT_PROMPT"):
-        return r["mode"] == "EXPORT_PROMPT" and r["profile"] == "prompt-refinement" and r["visual"] == "none"
-    if label.startswith("FULFILL_REQUEST"):
-        return r["mode"] == "FULFILL_REQUEST" and r["profile"] != "prompt-refinement"
+        return (r["mode"] == "EXPORT_PROMPT" and r["profile"] == "prompt-refinement"
+                and priority == ["prompt-refinement"] and r["visual"] == "none"
+                and stage.get("visual_gate") == "NOT_REQUIRED_BY_ROUTER"
+                and not r["review"] and status not in UNKNOWN)
+    if r["mode"] != "FULFILL_REQUEST" or r["profile"] == "prompt-refinement":
+        return False
     if label.startswith("code-review"):
-        return r["priority"][:1] == ["code-review"] and r["review"]
+        return (priority == ["code-review"] and r["review"] and status not in UNKNOWN
+                and "reviewer" in data["roles"] and "implementation" not in r["skills"]
+                and "implementation" not in stage["candidate_skills"]
+                and (prep is None or (prep.get("role_to_consult") == "reviewer"
+                                      and [item.get("name") for item in prep["loaded_roles"]] == ["reviewer"])))
+    if r["review"]:
+        return False
+    if label.startswith("FULFILL_REQUEST"):
+        return True
     if label.startswith("diagnosis"):
-        return r["profile"] == "observability-sre" or r["status"] in UNKNOWN
+        return ((r["profile"] == "observability-sre" and status not in UNKNOWN
+                 or status == "INSUFFICIENT_EVIDENCE")
+                and "accessibility-qa" not in [r["profile"], *r["secondary"], *r["deferred"]]
+                and "accessibility-testing" not in r["skills"])
+    target = label.split(",")[0]
+    if target in UNKNOWN:
+        return status == r["restriction"] == target
+    if status in UNKNOWN:
+        return False
     if label.startswith("test review"):
-        return r["profile"] in ("qa-ui", "qa-core") and r["visual"] == "none"
+        return (r["profile"] in ("qa-ui", "qa-core") and r["visual"] == "none"
+                and priority[0] in ("playwright-testing", "e2e-testing", "test-review", "test-analysis-design"))
     if label.startswith("positive intent"):
-        return r["status"] not in UNKNOWN and r.get("setup") != "INSTALL_MISSING"
-    if label.split(",")[0] in UNKNOWN:
-        return r["status"] == label.split(",")[0]
-    return r["profile"] == label.split(",")[0]
+        return r["restriction"] == "USER_OPT_OUT"
+    if target == "ui-orchestra":
+        return (r["profile"] == target and r["visual"] == "audit-proposal"
+                and stage.get("visual_gate") == "APPROVAL_REQUIRED")
+    if "confirmed missing skills" in label:
+        return (r["profile"] == target and not r["restriction"]
+                and data["required_setup_policy"].get("mode") == "INSTALL_MISSING_FOR_CURRENT_TASK"
+                and (prep is None or r.get("setup") == "INSTALL_MISSING"))
+    return r["profile"] == target
 
 
 def metrics(rows):
@@ -489,6 +537,12 @@ def metrics(rows):
     counts["skipped"] = counts["total"] - counts["executed"]
     for row in rows:
         counts["failed"] += bool(row["errors"])
+        if "hypothesis" in row:
+            for side in SERVERS:
+                match = row.get(side, {}).get("hypothesis_match")
+                counts[side + "_hypothesis_total"] += 1
+                counts[side + "_hypothesis_match"] += match is True
+                counts[side + "_hypothesis_unmeasured"] += match is None
         if not all("violations" in row.get(s, {}) for s in SERVERS):
             continue
         a, b = row["project"], row["personal"]
@@ -512,9 +566,6 @@ def metrics(rows):
                 if profile not in UNKNOWN | {"review", "review-tests", "execute", "fix", "ci"}:
                     counts[side + "_profile_total"] += 1
                     counts[side + "_profile_correct"] += r["profile"] == profile
-            if "hypothesis" in row and "hypothesis_match" in r:
-                counts[side + "_hypothesis_total"] += 1
-                counts[side + "_hypothesis_match"] += r["hypothesis_match"]
             skills = row.get("expected", [])
             if target in ("review", "review-tests", "export"):
                 skills = ["prompt-refinement" if target == "export" else "code-review"]
