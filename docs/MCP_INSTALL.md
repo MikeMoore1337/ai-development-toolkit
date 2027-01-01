@@ -30,6 +30,20 @@ The installer writes `.codex/config.toml` or `.mcp.json` in that project; it doe
 
 **Project MCP verification:** request `toolkit_catalog`, then `toolkit_read_skill` for `qa-strategy`, inside the chosen client. `toolkit_info` and `toolkit_prepare_task` belong to the separate [Personal MCP](ONE_COMMAND_SETUP.md); they are not Project MCP tools. Do not install both scopes under the same registration name without resolving the conflict.
 
+## Codex plan checks alongside Personal MCP
+
+If Personal MCP already uses `ai-development-toolkit`, Codex can load a separate project entry named `adt-project`. Check the active client first. If it already exposes the three tools below through an existing registration, keep it. The installer only inspects the chosen project's `.codex/config.toml`. It cannot verify the other configuration layers, trust or the running server.
+
+```bash
+python scripts/toolkit_mcp.py install --client codex --parallel-preflight --project "/absolute/project"
+python scripts/toolkit_mcp.py doctor --client codex --parallel-preflight --project "/absolute/project"
+python scripts/toolkit_mcp.py uninstall --client codex --parallel-preflight --project "/absolute/project"
+```
+
+Use the flag for all three commands. Review the preview before repeating `install` or `uninstall` with `--apply`. The default commands still target `ai-development-toolkit`. A conflicting entry stops the operation. Removal requires the exact generated block. Preserve any customized configuration for manual review.
+
+The [Codex allow list](https://learn.chatgpt.com/docs/extend/mcp?surface=app) in `enabled_tools` selects `toolkit_catalog`, `toolkit_read_skill` and `toolkit_preflight_parallel_plan`. A direct stdio connection still sees the full Project MCP inventory. After the trusted project loads, confirm both registrations in the client. Call the catalog, read `qa-strategy` and [check a plan](FEATURE_DELIVERY_ORCHESTRA.md) through `adt-project`. A valid static plan returns `STATIC_PLAN_VALIDATED`, `authorization=NOT_GRANTED` and `model_execution=NOT_RUN`.
+
 ## Windows PowerShell
 
 Set `$toolkit` to the ADT checkout containing `scripts\toolkit_mcp.py` and `$project` to an existing project. Use the same path only when developing Toolkit itself.

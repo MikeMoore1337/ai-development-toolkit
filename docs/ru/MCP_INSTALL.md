@@ -30,6 +30,20 @@ Project MCP работает через stdio на Python 3.12+ (`scripts/toolki
 
 **Проверка Project MCP:** запросите `toolkit_catalog`, затем чтение `qa-strategy` через `toolkit_read_skill` в выбранном клиенте. `toolkit_info` и `toolkit_prepare_task` относятся к отдельному [Personal MCP](ONE_COMMAND_SETUP.md), а не Project MCP. Не устанавливайте оба подключения под одним именем, не разрешив конфликт.
 
+## Проверка планов в Codex рядом с Personal MCP
+
+Если Personal MCP уже использует имя `ai-development-toolkit`, Codex может загрузить отдельную проектную запись `adt-project`. Сначала проверьте список инструментов в клиенте. Если у существующего подключения уже есть все три инструмента ниже, сохраните его. Установщик проверяет только `.codex/config.toml` выбранного проекта. Остальные уровни конфигурации, доверие и запущенный сервер он не проверяет.
+
+```bash
+python scripts/toolkit_mcp.py install --client codex --parallel-preflight --project "/абсолютный/путь/к/проекту"
+python scripts/toolkit_mcp.py doctor --client codex --parallel-preflight --project "/абсолютный/путь/к/проекту"
+python scripts/toolkit_mcp.py uninstall --client codex --parallel-preflight --project "/абсолютный/путь/к/проекту"
+```
+
+Указывайте флаг во всех трёх командах. После предпросмотра повторите нужную команду `install` или `uninstall` с `--apply`. Без флага команды по-прежнему работают с `ai-development-toolkit`. При конфликте с существующей записью операция останавливается. Удаление требует точного совпадения с созданным блоком. Сохраните изменённую вручную запись для проверки.
+
+[Список инструментов Codex](https://learn.chatgpt.com/docs/extend/mcp?surface=app) в `enabled_tools` содержит `toolkit_catalog`, `toolkit_read_skill` и `toolkit_preflight_parallel_plan`. Прямому подключению по stdio по-прежнему доступен весь каталог Project MCP. После загрузки доверенного проекта проверьте оба подключения в клиенте. Через `adt-project` запросите каталог, прочтите `qa-strategy` и [проверьте план](FEATURE_DELIVERY_ORCHESTRA.md). Корректный статический план вернёт `STATIC_PLAN_VALIDATED`, `authorization=NOT_GRANTED` и `model_execution=NOT_RUN`.
+
 ## Windows (PowerShell)
 
 В `$toolkit` укажите папку ADT с `scripts\toolkit_mcp.py`, в `$project` - существующую папку проекта. Они совпадают только при настройке ADT для разработки самого Toolkit.

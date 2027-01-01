@@ -659,6 +659,81 @@ class ToolkitMcpTests(unittest.TestCase):
                     mcp.configure(project, "codex", apply=apply, remove=True)
                 self.assertEqual(changed, cfg.read_bytes())
 
+    def test_codex_parallel_preflight_alongside_personal(self):
+        cfg = self.project / ".codex" / "config.toml"
+        cfg.parent.mkdir()
+        personal = (b"[mcp_servers.ai-development-toolkit]\r\n"
+                    b'command = "python"\r\nargs = ["adt_mcp.py"]\r\n')
+        cfg.write_bytes(personal)
+        command = [sys.executable, str(ROOT / "scripts/toolkit_mcp.py")]
+
+        def run(action, *extra):
+            cp = subprocess.run([*command, action, "--client", "codex", "--project",
+                                 str(self.project), "--parallel-preflight", *extra],
+                                capture_output=True, timeout=15)
+            self.assertEqual(0, cp.returncode, cp.stderr)
+            return json.loads(cp.stdout)
+
+        preview = run("install")
+        self.assertEqual("adt-project", preview["server_name"])
+        self.assertEqual("INSTALL", run("doctor")["action"])
+        self.assertFalse(preview["applied"])
+        self.assertEqual(personal, cfg.read_bytes())
+        self.assertTrue(run("install", "--apply")["applied"])
+        installed = cfg.read_bytes()
+        self.assertTrue(installed.startswith(personal))
+        servers = tomllib.loads(installed.decode())["mcp_servers"]
+        self.assertEqual({"adt-project", mcp.NAME}, servers.keys())
+        project = servers["adt-project"]
+        self.assertEqual(mcp._entry(), {k: project[k] for k in ("command", "args")})
+        self.assertEqual(["toolkit_catalog", "toolkit_read_skill", "toolkit_preflight_parallel_plan"],
+                         project["enabled_tools"])
+        self.assertTrue(set(project["enabled_tools"]) <= {t["name"] for t in self._tools()})
+        self.assertEqual(project["enabled_tools"], preview["enabled_tools"])
+        self.assertEqual("ALREADY_INSTALLED", run("doctor")["action"])
+        self.assertFalse(run("install", "--apply")["applied"])
+        self.assertFalse(run("uninstall")["applied"])
+        self.assertEqual(installed, cfg.read_bytes())
+        self.assertTrue(run("uninstall", "--apply")["applied"])
+        self.assertEqual(personal, cfg.read_bytes())
+        self.assertEqual("ALREADY_ABSENT", run("uninstall")["action"])
+
+    def test_parallel_preflight_rejects_wrong_client_and_foreign_or_modified_alias(self):
+        cfg = self.project / ".codex" / "config.toml"
+        with self.assertRaises(ValueError):
+            mcp.configure(str(self.project), "claude", apply=True, parallel_preflight=True)
+        self.assertFalse((self.project / ".mcp.json").exists())
+        mcp.configure(str(self.project), "codex", apply=True, parallel_preflight=True)
+        block = cfg.read_bytes()
+        for edited in (b'[mcp_servers.adt-project]\ncommand = "other"\n',
+                       block.replace(b'"toolkit_catalog"', b'"toolkit_route_task"'),
+                       block.replace(b'"serve"', b'"user-wrapper.py"'),
+                       block + b"enabled = false\n"):
+            cfg.write_bytes(edited)
+            for remove in (False, True):
+                with self.assertRaises(ValueError):
+                    mcp.configure(str(self.project), "codex", apply=True, remove=remove,
+                                  parallel_preflight=True)
+                self.assertEqual(edited, cfg.read_bytes())
+
+    def test_parallel_preflight_removal_preserves_neighbors_and_rejects_ambiguous_block(self):
+        cfg = self.project / ".codex" / "config.toml"
+        project = str(self.project)
+        mcp.configure(project, "codex", apply=True, parallel_preflight=True)
+        block = cfg.read_bytes().replace(b"\n", b"\r\n")
+        tail = b'# owner\r\n  [mcp_servers.other]\r\n  command = "other"'
+        cfg.write_bytes(block + tail)
+        self.assertEqual("ALREADY_ABSENT", mcp.configure(project, "codex", apply=True, remove=True)["action"])
+        self.assertEqual(block + tail, cfg.read_bytes())
+        mcp.configure(project, "codex", apply=True, remove=True, parallel_preflight=True)
+        self.assertEqual(tail, cfg.read_bytes())
+        for changed in (block.replace(b"enabled_tools =", b"enabled_tools  ="),
+                        b'example = """\n' + block + b'"""\n' + block):
+            cfg.write_bytes(changed)
+            with self.assertRaises(ValueError):
+                mcp.configure(project, "codex", apply=True, remove=True, parallel_preflight=True)
+            self.assertEqual(changed, cfg.read_bytes())
+
     def test_claude_merge_existing_servers_refuses_foreign_entry(self):
         cfg = self.project / ".mcp.json"
         existing = {"mcpServers": {"other-provider": {"command": "echo", "args": ["hello"]}}}
