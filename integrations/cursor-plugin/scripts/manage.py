@@ -7,6 +7,7 @@ import hashlib
 import json
 import os
 from pathlib import Path
+import re
 import shutil
 import subprocess
 import sys
@@ -20,30 +21,46 @@ REUSE_GLOBAL = "reuse-global"
 BUNDLED_MCP = "bundled"
 
 
-def has_global_adt_mcp() -> bool:
-    """Recognize the already registered ADT stdio server, without altering it."""
+def global_adt_mcp() -> tuple[str, Path, Path] | None:
+    """Read the registered Python, server and source without executing the entry."""
     config = Path.home() / ".cursor" / "mcp.json"
     if not config.is_file():
-        return False
+        return None
     reject_links(config)
     try:
         obj = json.loads(config.read_text(encoding="utf-8"))
     except (OSError, ValueError):
-        return False
+        return None
     if not isinstance(obj, dict) or not isinstance(obj.get("mcpServers"), dict):
-        return False
+        return None
     item = obj["mcpServers"].get("ai-development-toolkit")
     if not isinstance(item, dict) or item.get("type", "stdio") != "stdio":
-        return False
-    cmd = str(item.get("command", ""))
-    arguments = item.get("args", [])
-    if not isinstance(arguments, list) or not all(isinstance(arg, str) for arg in arguments):
-        return False
-    if Path(cmd).name.lower() not in {"python", "python.exe", "py", "py.exe"}:
-        return False
-    return "--source" in arguments and any(
-        Path(arg).name.lower() == "adt_mcp.py" for arg in arguments
-    )
+        return None
+    cmd, args = item.get("command"), item.get("args")
+    if not isinstance(cmd, str) or "\0" in cmd:
+        return None
+    name = Path(cmd).name.lower()
+    if not re.fullmatch(r"(?:py|python(?:3(?:\.[0-9]+)?)?)(?:\.exe)?", name):
+        return None
+    if not isinstance(args, list) or len(args) < 3 or not all(
+        isinstance(arg, str) and arg.strip() and "\0" not in arg for arg in args
+    ):
+        return None
+    # Match the stdio invocation, not a mention of ADT in another script or -c.
+    *options, script, flag, source = args
+    if name in {"py", "py.exe"} and options and re.fullmatch(r"-3(?:\.[0-9]+)?", options[0]):
+        options = options[1:]
+    if options[:2] == ["-X", "utf8"]:
+        options = options[2:]
+    if any(option not in {"-u", "-B", "-E", "-s", "-O", "-OO", "-Xutf8"} for option in options):
+        return None
+    if Path(script).name.lower() != "adt_mcp.py" or flag != "--source" or source.startswith("-"):
+        return None
+    return cmd, Path(script), Path(source)
+
+
+def has_global_adt_mcp() -> bool:
+    return global_adt_mcp() is not None
 
 
 def default_target() -> Path:

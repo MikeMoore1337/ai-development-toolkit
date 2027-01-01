@@ -1,5 +1,6 @@
 """Cursor plugin packaging and reversible local installation contracts."""
 from __future__ import annotations
+import importlib.util
 import json
 import os
 from pathlib import Path
@@ -8,11 +9,26 @@ import subprocess
 import sys
 import tempfile
 import unittest
+from unittest.mock import patch
 
 REPO = Path(__file__).resolve().parents[1]
 PLUGIN = REPO / "integrations" / "cursor-plugin"
 MANAGER = PLUGIN / "scripts" / "manage.py"
 LAUNCHER = PLUGIN / "scripts" / "launch_mcp.py"
+
+
+def load_manager():
+    spec = importlib.util.spec_from_file_location("adt_cursor_manage", MANAGER)
+    adapter = importlib.util.module_from_spec(spec)
+    with patch.object(sys, "dont_write_bytecode", True):
+        spec.loader.exec_module(adapter)
+    return adapter
+
+
+def isolated_profile(root):
+    return dict(os.environ, HOME=str(root), USERPROFILE=str(root),
+                XDG_DATA_HOME=str(root / "data"), LOCALAPPDATA=str(root / "Local"))
+
 
 class CursorPluginContract(unittest.TestCase):
     def test_manifest_and_mcp(self):
@@ -75,13 +91,13 @@ class CursorPluginContract(unittest.TestCase):
         self.assertIn("лимитов Cursor", ru)
         self.assertIn("subscription consumption", en)
 
-    def run_manager(self, *args, source=PLUGIN, target=None, state=None):
+    def run_manager(self, *args, source=PLUGIN, target=None, state=None, env=None):
         command = [sys.executable, str(MANAGER), *args, "--source", str(source)]
         if target:
             command.extend(["--target", str(target)])
         if state:
             command.extend(["--state-dir", str(state)])
-        p = subprocess.run(command, capture_output=True, text=True, timeout=35)
+        p = subprocess.run(command, capture_output=True, text=True, timeout=35, env=env)
         return p.returncode, json.loads(p.stdout)
 
     def test_install_update_rollback_and_drift(self):
@@ -131,13 +147,69 @@ class CursorPluginContract(unittest.TestCase):
             self.assertEqual((status, body["status"]), (0, "UNINSTALLED"))
             self.assertFalse(target.exists())
 
+    def test_detects_only_compatible_global_python_registrations(self):
+        adapter = load_manager()
+        with tempfile.TemporaryDirectory() as scratch:
+            root = Path(scratch).resolve()
+            config = root / ".cursor" / "mcp.json"
+            config.parent.mkdir()
+            args = [str(root / "ADT MCP" / "adt_mcp.py"), "--source", str(root / "Toolkit")]
+
+            def detected(command, arguments=args, name="ai-development-toolkit", **extra):
+                entry = {"command": command, "args": arguments, **extra}
+                config.write_text(json.dumps({"mcpServers": {name: entry}}), encoding="utf-8")
+                with patch.object(Path, "home", return_value=root):
+                    return adapter.has_global_adt_mcp()
+
+            for command in ("python", "python.exe", "py", "py.exe", "python3", "python3.exe",
+                            "python3.12", str(root / "Python 3" / "python3.13")):
+                with self.subTest(command=command):
+                    self.assertTrue(detected(command))
+            self.assertTrue(detected("py", ["-3.12", "-u", *args], type="stdio"))
+            self.assertTrue(detected("python3", ["-X", "utf8", *args]))
+            for invalid in ("python2", "python3x", "python3.12.bak", "not-python3", "sh", None):
+                with self.subTest(command=invalid):
+                    self.assertFalse(detected(invalid))
+            self.assertFalse(detected("python3", name="other"))
+            self.assertFalse(detected("python3", type="http"))
+            for invalid in (None, {}, [1, *args], args[:-1], [*args[:-1], ""],
+                            ["other.py", *args], ["-c", *args], [*args, "--check"]):
+                with self.subTest(arguments=invalid):
+                    self.assertFalse(detected("python", invalid))
+
+    def test_python3_global_reuse_cli_never_writes_a_second_registration(self):
+        with tempfile.TemporaryDirectory() as scratch:
+            root = Path(scratch).resolve()
+            env = isolated_profile(root)
+            config = root / ".cursor" / "mcp.json"
+            config.parent.mkdir()
+            target = config.parent / "plugins" / "local" / "ai-development-toolkit"
+            entry = {"command": "python3", "args": [str(root / "adt_mcp.py"), "--source", str(root)]}
+            original = json.dumps({"mcpServers": {"ai-development-toolkit": entry}}).encode()
+            config.write_bytes(original)
+            for flags in ([], ["--apply"]):
+                code, result = self.run_manager("install", *flags, env=env)
+                self.assertEqual((code, result["status"]), (2, "BLOCKED"))
+                self.assertIn("--reuse-global-mcp", result["error"])
+                self.assertFalse(target.exists())
+            for flags, expected in (([], "PREVIEW"), (["--apply"], "INSTALLED")):
+                code, result = self.run_manager("install", "--reuse-global-mcp", *flags, env=env)
+                self.assertEqual((code, result["status"], result["mcp_mode"]), (0, expected, "reuse-global"))
+                self.assertEqual(target.exists(), bool(flags))
+            self.assertEqual(self.run_manager("update", "--apply", env=env)[1]["status"], "ALREADY_CURRENT")
+            self.assertFalse((target / "mcp.json").exists())
+            manifest = json.loads((target / ".cursor-plugin/plugin.json").read_text(encoding="utf-8"))
+            self.assertNotIn("mcpServers", manifest)
+            self.assertEqual(config.read_bytes(), original)
+            config.unlink()
+            self.assertEqual(self.run_manager("update", "--apply", env=env)[0], 2)
+            self.assertFalse((target / "mcp.json").exists())
+            config.write_bytes(original)
+            self.assertEqual(self.run_manager("rollback", "--apply", env=env)[1]["status"], "UNINSTALLED")
+            self.assertEqual(config.read_bytes(), original)
+
     def test_reuse_existing_global_mcp_installs_without_duplicate(self):
-        from unittest.mock import patch
-        import importlib.util
-        spec = importlib.util.spec_from_file_location('adt_cursor_manage', MANAGER)
-        adapter = importlib.util.module_from_spec(spec)
-        with patch.object(sys, 'dont_write_bytecode', True):
-            spec.loader.exec_module(adapter)
+        adapter = load_manager()
         with tempfile.TemporaryDirectory() as scratch:
             target = Path(scratch) / "ai-development-toolkit"
             state = Path(scratch) / "state"
@@ -154,12 +226,7 @@ class CursorPluginContract(unittest.TestCase):
                 self.assertEqual(adapter.perform_rollback(target, state)["status"], "UNINSTALLED")
 
     def test_reuse_requires_existing_global_mcp(self):
-        from unittest.mock import patch
-        import importlib.util
-        spec = importlib.util.spec_from_file_location('adt_cursor_manage', MANAGER)
-        adapter = importlib.util.module_from_spec(spec)
-        with patch.object(sys, 'dont_write_bytecode', True):
-            spec.loader.exec_module(adapter)
+        adapter = load_manager()
         with tempfile.TemporaryDirectory() as scratch:
             target = Path(scratch) / "ai-development-toolkit"
             with patch.object(adapter, "has_global_adt_mcp", return_value=False):
