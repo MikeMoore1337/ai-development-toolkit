@@ -472,15 +472,21 @@ def hypothesis_matches(label, r, data, stage, prep):
     status = r["status"]
     priority = r["priority"][:1]
     decision = data["routing_decision"]
+    # These probes start with no consulted guidance. Check the actual load as
+    # well as the recommendation, even if the two adapters agree with each other.
+    primary = decision["primary_skills"]
     if (r["violations"] or stage.get("review_only") != r["review"]
-            or r["stage"] != decision["primary_profile"]):
+            or r["stage"] != decision["primary_profile"]
+            or [item.get("name") for item in stage["loaded_skills"]] != primary):
         return False
-    if status not in UNKNOWN and (not priority or priority != decision["primary_skills"]
+    if status not in UNKNOWN and (not priority or priority != primary
                                   or priority[0] not in r["skills"]):
         return False
-    if prep is not None and (prep.get("review_only") != r["review"]
-                             or prep.get("visual_phase") != r["visual"]):
-        return False
+    if prep is not None:
+        loaded = [item.get("name") for item in prep["loaded_skills"]]
+        if (prep.get("review_only") != r["review"] or prep.get("visual_phase") != r["visual"]
+                or loaded[:1] != primary or not set(loaded) <= set(r["skills"])):
+            return False
     if r["restriction"] and (data["required_setup_policy"].get("mode") != "GUIDANCE_ONLY"
                              or (prep is not None and r.get("setup") != "GUIDANCE_ONLY")):
         return False
@@ -494,7 +500,8 @@ def hypothesis_matches(label, r, data, stage, prep):
         return (priority == ["code-review"] and r["review"] and status not in UNKNOWN
                 and "reviewer" in data["roles"] and "implementation" not in r["skills"]
                 and "implementation" not in stage["candidate_skills"]
-                and (prep is None or prep.get("role_to_consult") == "reviewer"))
+                and (prep is None or (prep.get("role_to_consult") == "reviewer"
+                                      and [item.get("name") for item in prep["loaded_roles"]] == ["reviewer"])))
     if r["review"]:
         return False
     if label.startswith("FULFILL_REQUEST"):

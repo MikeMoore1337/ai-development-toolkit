@@ -193,7 +193,8 @@ class RoutingCheck(unittest.TestCase):
 
     def test_wrong_semantics_are_diagnostic_even_when_the_adapters_agree(self):
         original, load = v.Client.call, v.cases
-        ids = ["R01en", "N04en", "N03en", "R02ru", "R04ru", "R01ru", "U03en", "U04ru"]
+        ids = ["R01en", "N04en", "N03en", "R02ru", "R04ru", "R01ru", "U03en", "U04ru",
+               "N11en", "N11ru", "N06ru"]
         rows = load({"datasets": {}})
         queries = {rows["pairs/" + key]["query"]: key for key in ids}
 
@@ -219,6 +220,12 @@ class RoutingCheck(unittest.TestCase):
                     body["secondary_profiles"].append("accessibility-qa")
             if name == "prepare_stage" and key == "R01ru":
                 body["review_only"] = False
+            if name == "prepare_stage" and key == "N11en":
+                body["loaded_skills"][0]["name"] = "implementation"
+            if name == "prepare_task" and key == "N11ru":
+                body["loaded_roles"][0]["name"] = "implementer"
+            if name == "prepare_task" and key == "N06ru":
+                body["loaded_skills"][0]["name"] = "code-review"
             return body
 
         with patch.object(v, "cases", subset), patch.object(v.Client, "call", altered):
@@ -227,4 +234,6 @@ class RoutingCheck(unittest.TestCase):
         for key in ids:
             for side in v.SERVERS:
                 with self.subTest(key=key, side=side):
-                    self.assertIs(report["rows"]["pairs/" + key][side]["hypothesis_match"], False)
+                    # Only Personal has prepare_task. Its bad load must not penalize Project.
+                    expected = side == "project" and key in ("N11ru", "N06ru")
+                    self.assertIs(report["rows"]["pairs/" + key][side]["hypothesis_match"], expected)
