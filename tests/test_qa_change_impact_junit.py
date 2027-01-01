@@ -76,6 +76,39 @@ class JUnitTests(unittest.TestCase):
         self.assertTrue(row["possible_flake"])
         self.assertEqual(2, row["distinct_runs"])
 
+    def test_worker_order_and_parameter_identity(self):
+        values = ("a::b", "same0", "same1")
+        nodes = [f"{self.node}[{value}]" for value in values]
+        self.mapping["entries"][0]["test_ids"] = nodes
+        cases = [
+            self.case.replace("test_ok", f"test_ok[{value}]").format(body)
+            for value, body in zip(values, ("", "<failure/>", "<skipped/>"))
+        ]
+        for order in (cases, cases[::-1]):
+            xml = "<testsuites><testsuite>" + "".join(order) + "</testsuite></testsuites>"
+            result = self.analyze(xml, nodes=nodes)
+            self.assertEqual(["PASSED", "FAILED", "SKIPPED"],
+                             [result["tests"][node]["status"] for node in nodes])
+            self.assertEqual(3, result["summary"]["attempts"])
+            self.assertEqual(0, result["summary"]["confirmed_checks"])
+
+    def test_rerun_records_are_not_independent_runs(self):
+        # pytest 9.2.0 + pytest-rerunfailures 16.7 emitted two empty
+        # cases for setup error then success. XML lost the first outcome.
+        pair = "<testsuite>" + self.case.format("") * 2 + "</testsuite>"
+        result = self.analyze(pair, pair)
+        row = result["tests"][self.node]
+        self.assertEqual(2, len(row["observations"]))
+        self.assertEqual(0, row["distinct_runs"])
+        self.assertEqual(1, result["duplicate_reports"])
+        # A visible failure from another file must still block credit.
+        failure = self.suite("<failure/>")
+        for files in ((failure, pair), (pair, failure)):
+            result = self.analyze(*files)
+            self.assertEqual(3, result["summary"]["attempts"])
+            self.assertEqual("CONFLICTING_RESULTS", result["tests"][self.node]["status"])
+            self.assertEqual(0, result["summary"]["confirmed_checks"])
+
     def test_collision_and_partial_identity(self):
         nodes = [self.node, self.node.replace("TestA", "TestB"), self.node.replace("sub", "other")]
         self.mapping["entries"][0]["test_ids"] = nodes
