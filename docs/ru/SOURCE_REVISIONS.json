@@ -56,7 +56,7 @@
     {
       "source": "docs/CLIENT_CAPABILITIES.md",
       "translation": "docs/ru/CLIENT_CAPABILITIES.md",
-      "source_sha256": "102aa0ee463b940b042a1cc1390fa97f9f073d3963d48bf0996e19d9d7b5e2e2"
+      "source_sha256": "dd3c635b8a181d795bed97950c78d663e69c63453f7b066d947d6c3c040c34b2"
     },
     {
       "source": "docs/CLIENT_COMPATIBILITY.md",
@@ -187,7 +187,7 @@
     {
       "source": "docs/MCP_INSTALL.md",
       "translation": "docs/ru/MCP_INSTALL.md",
-      "source_sha256": "4591811bddf2bd22c779d1455fde30ac13ab99c6fcd273072087b413fe7b06a2"
+      "source_sha256": "a0824b3034ea3c60c6af554c2d9937237d30e0dc541f624dd2021d7e461ab6b5"
     },
     {
       "source": "docs/MCP_SECURITY_SCAN.md",

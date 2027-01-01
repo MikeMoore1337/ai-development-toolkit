@@ -31,7 +31,7 @@ The custom [Supervisor v2 and SDK adapter](ISSUE_SUPERVISOR_V2.md) duplicate sch
 
 ### Parallel work
 
-[Planning #514/#515](https://github.com/MikeMoore1337/ai-development-toolkit/issues/440#issuecomment-6563070862) (`63dba20`) checks declarations without assigning workers. A passing plan grants no file permissions. A nested path under a registered checkout can pass. [Draft #594](https://github.com/MikeMoore1337/ai-development-toolkit/pull/594) (`a502be3`) addresses this gap outside the reviewed main branch.
+[Planning #514/#515](https://github.com/MikeMoore1337/ai-development-toolkit/issues/440#issuecomment-6563070862) (`63dba20`) checks declarations without assigning workers. A passing plan grants no file permissions. With an explicit Git root, the CLI and Project MCP reject equal, nested and enclosing paths relative to registered checkouts, the source and the shared Git directory. Without that root, Git state remains unverified.
 
 [Windows Codex Desktop 26.1218.14179.0, 2026-12-29](https://github.com/MikeMoore1337/ai-development-toolkit/issues/605#issuecomment-8275378837) recorded 16 seconds of overlap for two V2 **read-only** reviewers on `aa747ab`. In a separate test, two top-level chats in separate worktrees were denied four cross-checkout writes. **Both wrote outside their assigned modules** in their own worktrees. Both results were rejected before integration. No speedup was measured.
 

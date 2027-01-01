@@ -849,25 +849,29 @@ def config_plan(project: Path, client: str, *, remove: bool = False) -> tuple[Pa
         servers = parsed.get("mcp_servers", {})
         if not isinstance(servers, dict):
             raise ValueError("Invalid Codex mcp_servers table")
+        block = (f"[mcp_servers.{NAME}]\n"
+                 "command = " + json.dumps(entry["command"]) + "\n"
+                 "args = " + json.dumps(entry["args"]) + "\n")
         if NAME in servers:
-            v = servers[NAME]
-            if not isinstance(v, dict) or v.get("command") != entry["command"] or v.get("args") != entry["args"]:
+            if servers[NAME] != entry:
                 raise ValueError("Existing Toolkit MCP entry differs; refusing overwrite/removal")
             if not remove:
                 return path, None, "ALREADY_INSTALLED"
-            pattern = r"(?m)^\[mcp_servers\.ai-development-toolkit\]\s*\n(?:(?!^\[).*\n?)*"
+            # Cut only the generated lines. TOML allows indented headers, comments
+            # and even a literal copy of the block inside a multiline string.
+            pattern = r"(?m)^" + r"\r?\n".join(map(re.escape, block.splitlines())) + r"(?:\r?\n|\Z)"
             modified, count = re.subn(pattern, "", current)
-            if count != 1:
+            servers.pop(NAME)
+            remaining = tomllib.loads(modified)
+            remaining.setdefault("mcp_servers", {})
+            if count != 1 or remaining != parsed:
                 raise ValueError("Could not safely identify managed Codex block")
             result = modified.encode()
         else:
             if remove:
                 return path, None, "ALREADY_ABSENT"
-            heading = "\n" if not current or current.endswith("\n") else "\n\n"
-            block = ("[mcp_servers.ai-development-toolkit]\n"
-                     "command = " + json.dumps(entry["command"]) + "\n"
-                     "args = " + json.dumps(entry["args"]) + "\n")
-            result = (current + heading + block).encode()
+            separator = "" if not current or current.endswith("\n") else "\n"
+            result = (current + separator + block).encode()
             tomllib.loads(result.decode("utf-8"))
     return path, result, ("REMOVE" if remove else "INSTALL")
 

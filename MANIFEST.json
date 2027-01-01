@@ -835,6 +835,10 @@
     "project_skills": "objects",
     "personal_skills": "strings"
   },
+  "project_mcp_installation": {
+    "codex_uninstall": "exact_managed_block_only",
+    "preserve_unrelated_toml": true
+  },
   "required_setup_policy": {
     "mode": "INSTALL_MISSING_FOR_CURRENT_TASK",
     "executor": "HOST_CLIENT",
@@ -863,6 +867,8 @@
     "validator": "scripts/validate_feature_orchestra.py",
     "execution_backend": "NONE",
     "runtime_state": "CLIENT_RUNTIME_NOT_VERIFIED",
+    "git_root_worktree_check": "reject_registered_path_overlap",
+    "git_root_protected_paths": ["worktrees", "source_root", "git_common_dir"],
     "external_ecc_runtime_required": false,
     "mcp_tool": "toolkit_preflight_parallel_plan"
   },
