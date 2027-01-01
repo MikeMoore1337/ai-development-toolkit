@@ -101,12 +101,77 @@ class JUnitTests(unittest.TestCase):
         self.assertEqual(2, len(row["observations"]))
         self.assertEqual(0, row["distinct_runs"])
         self.assertEqual(1, result["duplicate_reports"])
+        self.assertEqual("AMBIGUOUS", row["status"])
+        self.assertEqual("AMBIGUOUS_RETRIES", row["reason"])
+        self.assertFalse(row["possible_flake"])
+        self.assertEqual(0, result["summary"]["confirmed_checks"])
         # A visible failure from another file must still block credit.
         failure = self.suite("<failure/>")
         for files in ((failure, pair), (pair, failure)):
             result = self.analyze(*files)
             self.assertEqual(3, result["summary"]["attempts"])
             self.assertEqual("CONFLICTING_RESULTS", result["tests"][self.node]["status"])
+            self.assertEqual(0, result["summary"]["confirmed_checks"])
+
+    def test_pass_evidence_by_source_and_run(self):
+        checks = ["auth-boundary", "privacy-boundary"]
+        self.mapping["entries"][0]["check_ids"] = checks
+        one = self.suite()
+        a = one.replace("<testsuite>", '<testsuite run_id="a">')
+        b = a.replace('run_id="a"', 'run_id="b"')
+        pair = "<testsuites>" + a + a + "</testsuites>"
+        for files, attempts, runs, credit in [
+            ([one], 1, 0, True), ([one, one], 1, 0, True),
+            ([a, b, a], 2, 2, True), ([a, a + " "], 2, 1, False),
+            ([one, one + " "], 2, 0, False), ([one, a], 2, 1, False),
+            ([a, b.replace('run_id="b"', 'run_id=" "')], 2, 1, False),
+            ([pair], 2, 1, False), ([pair, b], 3, 2, False),
+            (["<testsuites>" + a + b + "</testsuites>"], 2, 0, False),
+            (["<testsuite>" + self.case.format("") * 3 + "</testsuite>"], 3, 0, False),
+        ]:
+            with self.subTest(files=files):
+                result = self.analyze(*files)
+                self.assertEqual(result, self.analyze(*reversed(files)))
+                row = result["tests"][self.node]
+                self.assertEqual(runs, row["distinct_runs"])
+                self.assertEqual(["PASSED"] * attempts, [o["result"] for o in row["observations"]])
+                self.assertEqual("PASSED" if credit else "AMBIGUOUS", row["status"])
+                self.assertEqual(None if credit else "AMBIGUOUS_RETRIES", row.get("reason"))
+                self.assertFalse(row["possible_flake"])
+                summary = result["summary"]
+                self.assertEqual(2 if credit else 0, summary["confirmed_checks"])
+                for check in checks:
+                    self.assertEqual(not credit, check in summary["unconfirmed_check_ids"])
+
+    def test_visible_results_take_precedence(self):
+        tags = {"P": "", "F": "<failure/>", "E": "<error/>", "S": "<skipped/>"}
+        for sequence in ("FP", "EP", "FF", "EE", "SP", "SS", "FE", "PPF", "PPE"):
+            expected = {"FF": "FAILED", "EE": "ERROR", "SS": "SKIPPED"}.get(
+                sequence, "CONFLICTING_RESULTS")
+            for order in (sequence, sequence[::-1]):
+                with self.subTest(order=order):
+                    cases = "".join(self.case.format(tags[k]) for k in order)
+                    result = self.analyze("<testsuite>" + cases + "</testsuite>")
+                    self.assertEqual(expected, result["tests"][self.node]["status"])
+                    self.assertEqual(len(order), result["summary"]["attempts"])
+                    self.assertEqual(0, result["summary"]["confirmed_checks"])
+
+    def test_ambiguity_is_local_and_preserves_revision_checks(self):
+        other = self.node.replace("TestA", "TestB")
+        self.mapping["entries"].append(dict(self.mapping["entries"][0], id="other",
+                                            test_ids=[other], check_ids=["auth-boundary", "privacy-boundary"]))
+        pair = self.case.format("") * 2
+        single = self.case.format("").replace("TestA", "TestB")
+        for content in (pair + single, single + pair):
+            result = self.analyze("<testsuite>" + content + "</testsuite>", nodes=[self.node, other])
+            self.assertEqual("PASSED", result["tests"][other]["status"])
+            self.assertEqual(1, result["summary"]["confirmed_checks"])
+            gaps = result["summary"]["unconfirmed_check_ids"]
+            self.assertIn("auth-boundary", gaps)
+            self.assertNotIn("privacy-boundary", gaps)
+        for sha, expected in [(None, "REVISION_NOT_VERIFIED"), ("a" * 40, "STALE")]:
+            result = self.analyze("<testsuite>" + pair + "</testsuite>", sha=sha)
+            self.assertEqual(expected, result["tests"][self.node]["status"])
             self.assertEqual(0, result["summary"]["confirmed_checks"])
 
     def test_collision_and_partial_identity(self):
