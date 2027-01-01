@@ -317,6 +317,24 @@ class ProvenanceTests(unittest.TestCase):
         self._put(folder + "/references/UNKNOWN.md", "# unapproved\n")
         self.check("OWNER_SCOPE", mode="release")
 
+        (self.root / folder / "references/UNKNOWN.md").unlink()
+        self._put(guide, "# Reviewed update\n")
+        amendments = self.data["owner_review_amendments"]
+        previous = amendments[0]["added_files"][guide]
+        digest = hashlib.sha256(canonical_bytes((self.root / guide).read_bytes())).hexdigest()
+        update = {"parent_review_id": "SYNTHETIC", "scope_issue": "#603",
+                  "source": "owner_reported", "review_outcomes": "permitted",
+                  "approved_files": {guide: digest}}
+        amendments.append(update)
+        self.check("OWNER_CHAIN", mode="release")
+        update["supersedes_files"] = {guide: "0" * 64}
+        self.check("OWNER_CHAIN", mode="release")
+        update["supersedes_files"] = {guide: previous}
+        self.write()
+        self.assertTrue(validate(self.root, "release")["ok"])
+        self._put(guide, "# Synthetic reference\n")
+        self.check("OWNER_FINGERPRINT", mode="release")
+
     def test_reference_scope_cannot_add_new_role(self):
         self._approve_fixture()
         self.data["owner_review_amendments"] = [{

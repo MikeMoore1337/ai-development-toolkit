@@ -19,10 +19,16 @@ from adt_discovery import DiscoveryDenied, discover as discover_pinned_skills
 NAME = 'ai-development-toolkit-personal'
 VERSION = '0.1.20'
 PROTOCOL = '2025-06-18'
+TASK_LIMIT = 12000
+STAGE_LIMIT = 4000
+COVERAGE_LIMIT = 500
+TASK_SCHEMA = {'type': 'string', 'minLength': 1, 'maxLength': TASK_LIMIT, 'pattern': r'\S'}
+QUERY_SCHEMA = {'type': 'string', 'minLength': 1, 'maxLength': COVERAGE_LIMIT, 'pattern': r'\S'}
+EXPLAIN_SCHEMA = {'type': 'boolean', 'description': 'Include decision and local source evidence in diagnostics.'}
 
 # Routing guidance only; the toolkit manifest remains the source of truth.
 ROUTES: tuple[tuple[str, tuple[str, ...]], ...] = (
-    # Only explicit prompt-writing requests use EXPORT_PROMPT; ordinary tasks remain actionable.
+    # Prompt keywords are coverage hints. Only _explicit_prompt_request selects export.
     ('prompt-refinement', ('сделай промпт', 'составь промпт', 'напиши промпт',
                            'улучши промпт', 'адаптируй промпт', 'перепиши промпт',
                            'промпт для', 'хороший промпт', 'формулируй запрос для ии',
@@ -42,14 +48,18 @@ ROUTES: tuple[tuple[str, tuple[str, ...]], ...] = (
     ('ui-motion', ('animation', 'motion', 'анимац', 'переходы интерфейс')),
     ('ux-design', ('design landing', 'design screen', 'user flow', 'wireframe', 'нарисуй дизайн', 'дизайн лендинг', 'спроектируй интерфейс', 'проектировани ux')),
     ('ui-fix', ('pixel perfect', 'visual mismatch', 'screenshot', 'визуальн', 'скриншот', 'исправь верстк', 'поправь интерфейс')),
-    ('accessibility-qa', ('accessibility', 'a11y', 'wcag', 'доступност', 'скринридер')),
+    ('accessibility-qa', ('accessibility', 'a11y', 'wcag', 'скринридер', 'скрин-ридер',
+                          'screen reader', 'screen readers', 'screen-reader', 'screenreader',
+                          'keyboard navigation', 'keyboard-only')),
     ('qa-security', ('пентест', 'security testing', 'тест безопасност', 'уязвимост', 'vulnerability')),
     ('security-engineering', ('security architecture', 'authz', 'authentication', 'авторизац', 'аутентификац', 'безопасност')),
-    ('observability-sre', ('incident', 'observability', 'slo', 'sre', 'инцидент', 'логировани', 'мониторинг')),
+    ('observability-sre', ('incident', 'observability', 'slo', 'sre', 'инцидент', 'логировани', 'мониторинг',
+                           'outage', 'downtime', 'service unavailable', 'service is down', 'service failure',
+                           'api failure', 'api failures', 'api unavailable', 'api is down', 'alert', 'alerts')),
     ('ai-engineering-qa', ('rag', 'llm evaluation', 'prompt regression', 'tool use', 'проверка llm', 'тестировани ии', 'оценка модели')),
     ('performance-load-testing', ('нагрузочн', 'load test', 'latency benchmark', 'производительност тест')),
     ('dependency-maintenance', ('обнови зависимост', 'dependency update', 'upgrade packages', 'dependabot', 'renovate')),
-    ('qa-ci', ('flaky', 'нестабильн тест', 'pipeline fail', 'ci failure', 'падает ci', 'ошибк ci')),
+    ('qa-ci', ('flaky', 'нестабильн тест', 'ci failure', 'падает ci', 'ошибк ci')),
     ('qa-ui', ('e2e', 'playwright', 'ui test', 'тест ui', 'тест интерфейс', 'браузерн тест')),
     ('qa-python', ('pytest', 'python тест', 'тест python', 'тест api на python')),
     ('qa-contract', ('contract test', 'контрактн тест', 'совместимост api')),
@@ -75,6 +85,99 @@ QA_PROFILES = frozenset({'qa-python', 'qa-ui', 'qa-contract', 'qa-ci', 'qa-relea
 API_OBJECT = r'(?:(?:rest(?:ful)?|graphql)[ -]api|api|graphql|grpc)'
 UI_TEST_OBJECT = re.compile(
     r'\b(?:ui|(?:user )?interface)[ ‑-](?:tests?|testing|тест(?:ы|а|ов|ам|ами|ах|ирование|ирования)?)\b')
+# A code review must name its object. Reviewing a UI or a test suite is a different task.
+REVIEW_OBJECT = (r'(?:pr|pull[ -]request|diff|дифф?|пул[ -]?реквест)'
+                 r'(?!(?: #?\d+)?[ -](?:ci )?(?:checks?|builds?|pipeline|workflow|status|logs?|проверк\w*)\b)')
+CODE_REVIEW = re.compile(
+    r'\b(?:(?:review|inspect|check|ревью|отревьюй|проревьюй|проверь|посмотри|проверка|глянь|оцени|'
+    r'look at|concerns (?:with|about)|think (?:of|about)|взгляд на|думаешь (?:о|об)|как тебе) '
+    rf'(?:(?:of|the|this|my|our|этот|этом|мой|текущий) ){{0,3}}{REVIEW_OBJECT}'
+    r'|(?:глянь|посмотри|оцени|проверь) (?:код|изменения)'
+    r'(?=$|[,.:;!?]| перед слиянием\b| без (?:изменений|правок)\b| (?:и )?ничего не\b)'
+    r'|review this without (?:making changes|editing)'
+    rf'|{REVIEW_OBJECT}(?: #?\d+)? (?:review|ревью)|code[ -]review|ревью кода)\b')
+POSITIVE_OBJECT = r'(?! (?:[a-z]+ly ){0,2}(?:nothing|no|none|neither|zero|0|not (?:one|a single))\b)'
+CODE_CHANGE = re.compile(
+    r'\b(?:исправь|поправь|почини|отредактируй|внеси (?:правки|изменения)|apply fixes|'
+    r'(?:^|(?<=[.!?;] )|(?:and|then|и|затем) )(?:implement|реализуй)|'
+    r'(?:(?<=\band )|(?<=\bthen ))(?:edit|modify|fix|(?:make|apply) (?:the )?(?:requested )?changes)|'
+    r'(?:fix|edit|modify|patch|(?:and|then) change) (?:the |this |any )?'
+    r'(?:code|bugs?|errors?|issues?|defects?|it|pr|files?))'
+    r'\b' + POSITIVE_OBJECT)
+REVIEW_GUIDANCE = 'Read-only code review. Report findings and evidence. Do not edit files.'
+
+# Bind failure states to their subject. A color or a request to configure CI isn't a failure.
+CI_SUBJECT = r'(?:ci|пайплайн|сборка|workflow|(?<!data )pipeline|build|github (?:actions|checks)|проверки pr)'
+CI_FAILURE = re.compile(
+    rf'\b(?:{CI_SUBJECT} (?:красн(?:ый|ая|ые)|упал[аи]?|сломал(?:ся|ась|ись)|не проход(?:ит|ят)|'
+    r'(?:(?:is|are|has|have) )?fail(?:s|ed|ing)?|(?:is|are) (?:red|broken)|went red)'
+    rf'|(?:упал[аи]?|не проход(?:ит|ят)|сбо[йя](?: в)?|падени[ея]) {CI_SUBJECT}'
+    r'|red ci (?:job|run))\b')
+
+# Only the noun is public match evidence. Keep intervening user words out of matched.
+DOC_OBJECT = rf'(?:документац\w*|documentation|readme|docs|описание {API_OBJECT})'
+DOC_EDIT = re.compile(
+    r'\b(?:обнови(?:ть|шь|те)?|дополни(?:ть|шь|те)?|перепиш(?:и|ешь)|поправ(?:ь|ишь)|'
+    r'проверь|проверить|отредактируй|напиши|составь|edit|update|review|write|draft|generate|rewrite)'
+    rf'(?:,? (?:пожалуйста|please),?)?{POSITIVE_OBJECT}(?! me (?:on|about)\b) '
+    r'(?:(?!(?:and|и|по|согласно|from|per|using|according|in|безопасность|авторизацию|аутентификацию)\b)[\w-]+ ){0,2}'
+    rf'(?:api[- ]?)?{DOC_OBJECT}\b'
+    rf'(?! (?:и|and) (?:the )?{API_OBJECT}\b)')
+
+# A PR can be about a redesign or recovery without asking us to perform it.
+# Only a separate affirmative instruction can change the scope of a review.
+ACTION_START = r'(?:^|[.,;!?] |\b(?:and|then|и|затем) )(?:(?:please|пожалуйста),? )?'
+DOC_WRITE = re.compile(ACTION_START + r'(?!(?:review|проверь|проверить)\b)' + DOC_EDIT.pattern)
+VISUAL_CHANGE = re.compile(
+    r'(?:design|build|make|create|redesign|improve|создай|разработай|сделай|нарисуй|спроектируй|'
+    r'подготовь|переделай|переработай|измени|освежи|улучши)\b' + POSITIVE_OBJECT)
+# Split on actions, keeping shared objects such as "build a REST API and a UI".
+REVIEW_ACTION = re.compile(ACTION_START + rf'(?={VISUAL_CHANGE.pattern}|{CODE_REVIEW.pattern})')
+RECOVERY_ACTION = re.compile(ACTION_START + r'(?:restore|restart|recover|восстанови|перезапусти)\b' + POSITIVE_OBJECT)
+
+
+def _restricted_method(method: str, restriction: str) -> str:
+    """The restriction can modify the action or its object in either language."""
+    return rf'(?:{restriction} {method}|{method} {restriction})'
+
+
+# Require a means of interaction. A peripheral, layout or shortcut alone is not an accessibility task.
+KEYBOARD = (r'(?:(?:a|the|my|your|their|our) )?keyboard'
+            r'(?![ -](?:shortcuts?|layouts?|drivers?|settings?|firmware)\b)'
+            r'(?! (?:and|&) (?:(?:a|the) )?mouse\b)')
+INPUT_METHOD = r'(?:using|use|with|via|by)'
+RESTRICTED_INPUT = _restricted_method(INPUT_METHOD, r'(?:only|just|solely|exclusively|nothing but)')
+NO_MOUSE = r'(?:and )?(?:no|without(?: using)?(?: a| the)?) mouse'
+# In Russian the accusative needs a verb of use, unlike the instrumental of means.
+EXCLUSIVE_RU = r'(?:только|лишь|исключительно)'
+RESTRICTED_INPUT_RU = _restricted_method(
+    r'(?:(?:использ|задейств)(?:овать|у\w+)|применя\w+)', rf'(?:одну )?{EXCLUSIVE_RU}')
+# Bound Russian stems at the start of a word. Service availability is an operational concern.
+PROFILE_PATTERNS = {
+    'qa-ci': CI_FAILURE,
+    'docs-technical': re.compile(rf'\b(?:docs|описание {API_OBJECT})\b'),
+    'accessibility-qa': re.compile(
+        r'\b(?:для слабовидящих|доступност\w*\b(?! (?:сервис|сервер|api|сайт|систем|эндпоинт))|'
+        r'клавиатурн\w+ навигац\w*|с (?:одной )?клавиатуры|через клавиатуру|'
+        rf'(?:{EXCLUSIVE_RU}|одной(?: {EXCLUSIVE_RU})?) клавиатур(?:ой|ою)(?! и мышью\b)|'
+        rf'{RESTRICTED_INPUT_RU} (?:одну )?клавиатуру(?! и мышь\b)|'
+        rf'(?:{RESTRICTED_INPUT}|by|via) {KEYBOARD}|'
+        rf'{INPUT_METHOD} {KEYBOARD} (?:alone|only|exclusively|solely|{NO_MOUSE}))\b'),
+    'observability-sre': re.compile(
+        r'\b(?:алерт\w*|(?:недоступ\w*|сбо[йяеию]\w*) (?:в (?:работе )?)?(?:api|сервис\w*|сервер\w*)|'
+        r'(?:сервис\w*|api|сервер\w*|сайт|эндпоинт|продакшен|production) '
+        r'(?:упал\w*|не работа\w*|недоступ\w*|завис|не отвечает|перестал (?:отвечать|открываться)|'
+        r'отвечает (?:с кодом )?50[234])|'
+        r'(?:service|server|api|endpoint|production|website) (?:is |has )?'
+        r'(?:unavailable|unreachable|down|(?:stopped|not) responding)|'
+        r'запросы (?:завершаются по тайм-?ауту|зависают)|requests (?:are timing|time) out|'
+        r'(?:появляться|появились) ошибки 50[234])\b'),
+}
+NO_INSTALL = re.compile(
+    r"\b(?:guidance[ _-]only|reference[ _-]only|no[ -]install(?:ation|s)?|"
+    r"without (?:installing|installation|installs)|(?:do not|don['’]t|never) install|"
+    r"без установк\w*|не (?:устанавлива\w*|установи|ставь)|только справк\w*)\b", re.I)
+GUIDANCE_ONLY = 'Guidance only. Do not install skills or tools for this request.'
 CREATION_GUIDANCE = (
     'Only for effective ALL_THREE in create-design, verify applicability and run the authorized '
     'original stages before visual handoff. Record Impeccable concept-seed (context and detect '
@@ -113,21 +216,26 @@ def _explicit_prompt_request(task: str) -> bool:
     text = ' '.join(task.casefold().replace('ё', 'е').split())
     if 'промпт' not in text and 'prompt' not in text:
         return False
-    noun = r'(?:промпт\w*|prompt\w*)'
+    # Politeness markers may separate the action and its direct object.
+    text = re.sub(r',? *\b(?:пожалуйста|please)\b,? *', ' ', text).strip()
+    noun = r'(?:промпт(?:а|ы)?|prompts?)'
+    if re.match(r'^(?:промпт|prompt)(?:\s+(?:для|for)\b|[.!?]?$)', text):
+        return True
     patterns = (
         r'(?<!\w)(?:сделай|создай|составь|напиши|улучши|адаптируй|перепиши|'
-        r'подготовь|сформулируй|составить|написать|улучшить|адаптировать|'
+        r'подготовь|подготовьте|сгенерируй|сгенерируйте|сформулируй|составить|написать|улучшить|адаптировать|'
         r'переписать|помоги составить)\s+'
         r'(?:(?:хороший|нормальный|качественный|детальный|подробный|отличный|'
         r'четкий|понятный|готовый|мой|этот|мне)\s+){0,3}' + noun + r'\b',
         r'(?<!\w)(?:сделай|создай|преврати|составь)\s+из\b.{0,150}\b'
         + noun + r'\b',
-        r'(?<!\w)(?:хочу|нужен|дай|нужна)\s+'
+        r'(?<!\w)(?:хочу|нужен|дай|дайте|давай|давайте|нужна|можно)\s+'
         r'(?:(?:хороший|нормальный|качественный|подробный|готовый|мне)\s+){0,3}'
         + noun + r'\b',
-        r'(?<!\w)(?:make|write|create|rewrite|improve|adapt|draft)\s+'
+        r"(?<!\w)(?:make|write|create|rewrite|improve|adapt|draft|give|generate|prepare|compose|"
+        r"provide|send|suggest|(?:can|could|may) i (?:get|have)|i (?:need|want)|let['’]s (?:get|have))\s+"
         r'(?:(?:me|a|an|the|my|this|good|better|detailed|professional)\s+){0,4}'
-        r'prompt\w*\b',
+        r'prompts?\b',
         r'\bturn\b.{0,120}\binto\s+(?:a\s+)?prompt\b',
     )
     return any(re.search(pattern, text) for pattern in patterns)
@@ -140,6 +248,14 @@ def match_term(text: str, term: str) -> bool:
     if term[0].isascii() and term[0].isalnum():
         return re.search(r'(?<!\w)' + re.escape(term) + r'(?!\w)', text) is not None
     return term in text
+
+
+def _profile_hits(profile: str, terms: tuple[str, ...], text: str) -> list[str]:
+    hits = [term for term in terms if match_term(text, term)]
+    pattern = PROFILE_PATTERNS.get(profile)
+    if pattern and (match := pattern.search(text)):
+        hits.append(match.group())
+    return hits
 
 
 def _visual_text(text: str) -> str:
@@ -224,10 +340,15 @@ def _visual_phase(text: str, excluded: list[str]) -> str:
     # Keep an independent creation request in either order. The noun in
     # "review the design" must not double as an imperative to design a page.
     creation_text = text[:audit.start()] + ' # ' + text[audit.end():] if audit else text
-    if _visual_creation(creation_text):
+    surface = r'(?:интерфейс|экран|страницу|форму(?! (?:ответа|запроса|данных)\b)|карточку)'
+    improvement = rf'\bсделай (?:{surface} удобнее|удобнее {surface})\b'
+    if _visual_creation(re.sub(improvement, ' # ', creation_text)):
         return 'create-design'
-    if audit or re.search(r'\b(?:редизайн\w*|redesign|улучши(?:ть)? (?:интерфейс|дизайн)|'
-                          r'improve (?:the |this )?(?:ui|dashboard|interface))\b', text):
+    if audit or re.search(
+            rf'{improvement}|\b(?:(?:переделай|переработай|измени|изменить|освежи) '
+            rf'(?:(?:дизайн|внешний вид|оформление|визуальную часть)(?! {DOC_OBJECT}\b)|{surface})|исправь дизайн|'
+            r'редизайн\w*|redesign|улучши(?:ть)? (?:интерфейс|дизайн)|'
+            r'improve (?:the |this )?(?:ui|dashboard|interface))\b', text):
         return 'audit-proposal'
     # A surface name alone can locate a test or a small correction. Desktop
     # may also summarize a creation request as a noun phrase without a verb.
@@ -258,7 +379,11 @@ def _split_explicit_prohibitions(task: str) -> tuple[str, list[str]]:
     """Bounded prefix-only exclusions, not semantic language understanding."""
     negative_start = (
         r"(?:не\s+(?:нужен|нужна|нужно|нужны|надо|хочу|делай|проводи|создавай|проектируй|рисуй|"
-        r"используй|использовать|применяй|применять)|do\s+not|don't|skip|no\s+need\s+to)\b")
+        r"пиши|пишите|составляй|составляйте|генерируй|готовь|предлагай|давай|устанавливай|устанавливайте|"
+        r"используй|использовать|применяй|применять)|do\s+not|don['’]t|skip|no\s+need\s+to|"
+        r"no\s+seo[ -]audit(?=\s*(?:$|[.,:;!?])))\b")
+    # A polite prefix does not turn a prohibition into a second request.
+    task = re.sub(rf"^(?:пожалуйста|please),?\s+(?={negative_start})", "", task.strip(), flags=re.I)
     actionable, excluded = [], []
     for chunk in re.split(rf";|(?:[,.!?]\s*|\s+(?:and|и)\s+)(?={negative_start})", task, flags=re.I):
         chunk = chunk.strip()
@@ -267,16 +392,36 @@ def _split_explicit_prohibitions(task: str) -> tuple[str, list[str]]:
         if re.match(negative_start, chunk, re.I):
             pieces = re.split(r"[:,.!?]\s*", chunk, maxsplit=1)
             excluded.append(pieces[0])
-            if len(pieces) == 2 and len(pieces[1].split()) >= 2:
+            # A standalone "No SEO audit" ends at punctuation, even before a one-word task.
+            minimum = 1 if re.fullmatch(r"no\s+seo[ -]audit", pieces[0].strip(), re.I) else 2
+            if len(pieces) == 2 and len(pieces[1].split()) >= minimum:
                 actionable.append(pieces[1])
         else:
             actionable.append(chunk)
     return "; ".join(actionable), excluded
 
 
+def _excluded_names(clauses: list[str], names: set[str]) -> set[str]:
+    """Match complete catalog names in explicit prohibitions, including spaced slugs."""
+    if not clauses:
+        return set()
+    words = []
+    for clause in clauses:
+        text = re.sub(r'\b(?:seo|сео)[ -]аудит\b', 'seo-audit', clause.casefold().replace('ё', 'е'))
+        # Keep slugs intact: excluding frontend-performance must not exclude frontend.
+        words.append(' ' + ' '.join(re.findall(r'[a-zа-я0-9]+(?:-[a-zа-я0-9]+)*', text)) + ' ')
+    forbidden = {name for name in names
+                 if any(f' {name} ' in w or ' ' + name.replace('-', ' ') + ' ' in w for w in words)}
+    if any(re.search(r'\b(?:пиши(?:те)?|составляй(?:те)?|генерируй|готовь|write|generate|draft|prepare) '
+                     r'(?:(?:a|the|мне) )?(?:промпт|prompt)\b', w) for w in words):
+        forbidden.add('prompt-refinement')
+    return forbidden
+
+
 def has_build_intent(text: str) -> bool:
     """Distinguish code implementation from commands that only create tests."""
-    without_test_commands = text
+    # "The build failed" names an artifact, not a command to build a feature.
+    without_test_commands = CI_FAILURE.sub(' ', text) if 'build' in text else text
     for term in TEST_ONLY_ACTIONS:
         if term[0].isascii():
             without_test_commands = re.sub(r'(?<!\w)' + re.escape(term) + r'\w*', ' ', without_test_commands)
@@ -369,6 +514,12 @@ def _model_review_hint(task: str, observed_findings: list[str] | None = None) ->
 class ToolkitError(Exception):
     pass
 
+
+def _validate_task(task: str) -> None:
+    if not isinstance(task, str) or not task.strip() or len(task) > TASK_LIMIT:
+        raise ToolkitError(f'task must be nonempty text up to {TASK_LIMIT} characters')
+
+
 def _validate_external_controller(value: str) -> str:
     """An explicitly selected native controller must not gain Toolkit overlays."""
     if type(value) is not str or (value and not re.fullmatch(r'[A-Za-z0-9][A-Za-z0-9._/-]{0,127}', value)):
@@ -377,7 +528,8 @@ def _validate_external_controller(value: str) -> str:
 
 
 class Toolkit:
-    def __init__(self, source: Path):
+    def __init__(self, source: Path, *, project_adapter: bool = False):
+        self.project_adapter = project_adapter
         self.source = source.expanduser().resolve(strict=True)
         if not self.source.is_dir():
             raise ToolkitError('Source must be a directory')
@@ -397,26 +549,30 @@ class Toolkit:
 
     def _source_revision(self) -> tuple[str, str]:
         """Report actual local Git HEAD, never fabricate a version from MANIFEST.json."""
-        if not (self.source / '.git').exists() or not shutil.which('git'):
+        marker = self.source / '.git'
+        if (not marker.exists() or marker.is_symlink() or not shutil.which('git')
+                or (hasattr(marker, 'is_junction') and marker.is_junction())):
             return 'UNAVAILABLE', 'UNKNOWN'
+        # Ignore the calling project's Git environment (including index and tracing).
+        env = {k: v for k, v in os.environ.items() if not k.upper().startswith('GIT_')}
+        env.update(GIT_OPTIONAL_LOCKS='0', GIT_NO_LAZY_FETCH='1', GIT_ALLOW_PROTOCOL='')
+        git = ['git', '-c', 'core.fsmonitor=false', '-C', str(self.source)]
         try:
             rev = subprocess.run(
-                ['git', '-C', str(self.source), 'rev-parse', '--verify', 'HEAD^{commit}'],
-                capture_output=True, text=True, timeout=4, check=False,
-                env={**os.environ, 'GIT_OPTIONAL_LOCKS': '0'},
+                [*git, 'rev-parse', '--show-toplevel', '--verify', 'HEAD^{commit}'],
+                capture_output=True, timeout=4, check=True, env=env,
             )
-            sha = rev.stdout.strip()
-            if rev.returncode != 0 or not re.fullmatch(r'[0-9a-fA-F]{40}|[0-9a-fA-F]{64}', sha):
+            top, sha = rev.stdout.decode('utf-8').splitlines()
+            if Path(top).resolve() != self.source or not re.fullmatch(r'[0-9a-fA-F]{40}|[0-9a-fA-F]{64}', sha):
                 return 'UNAVAILABLE', 'UNKNOWN'
             status = subprocess.run(
-                ['git', '-C', str(self.source), 'status', '--porcelain', '--untracked-files=no'],
-                capture_output=True, text=True, timeout=4, check=False,
-                env={**os.environ, 'GIT_OPTIONAL_LOCKS': '0'},
+                [*git, 'status', '--porcelain', '--untracked-files=no'],
+                capture_output=True, timeout=4, check=False, env=env,
             )
             state = ('UNKNOWN' if status.returncode else
                      'MODIFIED_TRACKED' if status.stdout.strip() else 'CLEAN_TRACKED')
             return sha.lower(), state
-        except (OSError, subprocess.TimeoutExpired):
+        except (OSError, ValueError, subprocess.SubprocessError):
             return 'UNAVAILABLE', 'UNKNOWN'
 
     def _safe_file(self, relative: str) -> Path:
@@ -442,12 +598,6 @@ class Toolkit:
         found: dict[str, str] = {}
         for name in self.manifest.get('core_skills', []) + self.manifest.get('extension_skills', []):
             found[name] = f'.agents/skills/{name}/SKILL.md'
-        # Include other core skills present in the checkout, not only core_skills.
-        core = self.source / '.agents' / 'skills'
-        if core.is_dir():
-            for p in sorted(core.iterdir()):
-                if p.is_dir() and not p.is_symlink() and (p / 'SKILL.md').is_file():
-                    found.setdefault(p.name, f'.agents/skills/{p.name}/SKILL.md')
         for entry in self.manifest.get('extension_packs', {}).values():
             root = entry.get('skill_root')
             if not root or not isinstance(root, str):
@@ -469,17 +619,18 @@ class Toolkit:
     def diagnostic(self, *, loaded_skills: list[str] | None = None) -> dict[str, Any]:
         """Local-source evidence only; never attest to host-client activation."""
         observed = [] if loaded_skills is None else list(dict.fromkeys(loaded_skills))
+        version = 'UNVERSIONED_SCRIPT' if self.project_adapter else VERSION
         return {
             'schema_version': 1,
-            'adapter': 'PERSONAL_MCP',
-            'adapter_version': VERSION,
+            'adapter': 'PROJECT_MCP' if self.project_adapter else 'PERSONAL_MCP',
+            'adapter_version': version,
             'toolkit_version': self.manifest.get('version', 'NOT_VERIFIED'),
             'source_sha': self.source_revision,
             'source_worktree': self.working_tree_status,
             # These are distinct identities. This stdio process has no access to
             # ChatGPT installation state or GitHub release status.
             'version_boundaries': {
-                'running_mcp_adapter': VERSION,
+                'running_mcp_adapter': version,
                 'toolkit_checkout_manifest': self.manifest.get('version', 'NOT_VERIFIED'),
                 'toolkit_checkout_sha': self.source_revision,
                 'published_github_release': 'NOT_VERIFIED',
@@ -490,6 +641,9 @@ class Toolkit:
                 'chatgpt_plugin_auto_upgrade': False,
             },
             'loaded_skills': observed,
+            'source_manifest': 'READ',
+            'installation_status': 'NOT_VERIFIED',
+            'installation_performed': False,
             'loaded_skill_evidence': ('RETURNED_LOCAL_GUIDANCE' if observed else
                                       'NO_GUIDANCE_RETURNED_BY_THIS_CALL'),
             'fallback': 'NONE',
@@ -613,9 +767,9 @@ class Toolkit:
                 'offset':offset,'total_chars':len(content),'truncated':offset+limit < len(content),
                 'provenance':'LOCAL_SOURCE_GUIDANCE_ONLY'}
 
-    def _native_passthrough(self, external_controller: str) -> dict[str, Any]:
+    def _native_passthrough(self, external_controller: str, explain: bool) -> dict[str, Any]:
         """Explicit native control: never load or suggest Toolkit controllers."""
-        return {
+        result = {
             'status': 'NATIVE_UPSTREAM_PASSTHROUGH',
             'controller': external_controller,
             'controller_source': 'CLIENT_REPORTED_NOT_INDEPENDENTLY_VERIFIED',
@@ -638,6 +792,14 @@ class Toolkit:
                 'Only if separately requested, read focused Toolkit reference guidance without transferring control.',
             ],
         }
+        if explain:
+            result['diagnostics'] = self.diagnostic()
+            result['diagnostics']['explanation'] = {
+                'status': result['status'], 'profile': None, 'mode': result['status'],
+                'reason': 'The client selected an external controller. Toolkit routing was skipped.',
+                'setup_status': result['required_setup']['status'],
+            }
+        return result
 
     def guide(self, name: str = 'AGENT_START.ru.md', offset: int = 0, limit: int = 16000) -> dict[str, Any]:
         if name not in ('AGENT_START.ru.md', 'AGENT_START.md', 'AGENTS.md'):
@@ -675,7 +837,7 @@ class Toolkit:
                      existing_roles: list[str] | None = None, profile: str = '',
                      max_skills: int = 3,
                      proactive_model_advice: bool = False,
-                     external_controller: str = '') -> dict[str, Any]:
+                     external_controller: str = '', *, explain: bool = False) -> dict[str, Any]:
         """Load narrow task guidance by comparing inventories supplied by Codex.
 
         This does NOT scan or write the corporate workspace. An omitted inventory is
@@ -689,21 +851,34 @@ class Toolkit:
                 raise ToolkitError(f'{label} must be an array of up to 256 names')
             return set(value), 'PROVIDED_BY_CLIENT_NOT_VERIFIED'
 
+        _validate_task(task)
         external_controller = _validate_external_controller(external_controller)
+        if type(explain) is not bool:
+            raise ToolkitError('explain must be a boolean')
         if external_controller:
-            return self._native_passthrough(external_controller)
+            return self._native_passthrough(external_controller, explain)
         installed_skills, skill_inventory_status = inventory(existing_skills, 'existing_skills')
         installed_roles, role_inventory_status = inventory(existing_roles, 'existing_roles')
         if not isinstance(max_skills, int) or isinstance(max_skills, bool) or not 1 <= max_skills <= 8:
             raise ToolkitError('max_skills must be an integer between 1 and 8')
         if type(proactive_model_advice) is not bool:
             raise ToolkitError('proactive_model_advice must be a boolean opt-in')
-        routing = self.route(task, profile)
+        routing = self.route(task, profile, explain=explain)
+        decision = routing['routing_decision']
         selected = routing['skills']
-        missing = [n for n in selected if n not in installed_skills]
+        # The legacy general fallback is descriptive. It cannot require an action.
+        actionable = decision['status'] == 'SUGGESTIONS_ONLY'
+        missing = [n for n in selected if n not in installed_skills] if actionable else []
         present = [n for n in selected if n in installed_skills]
         high_priority = [n for n in routing['priority_skills'] if n in missing]
         ordered = list(dict.fromkeys(high_priority + missing))
+        if decision['setup_restriction']:
+            setup_status = 'GUIDANCE_ONLY'
+        elif skill_inventory_status == 'NOT_PROVIDED':
+            setup_status = 'DISCOVERY_REQUIRED'
+        else:
+            setup_status = 'INSTALL_MISSING' if missing else 'VERIFY_TOOLS'
+        install = setup_status == 'INSTALL_MISSING'
         loaded_skills = []
         errors = []
         for name in ordered[:max_skills]:
@@ -713,19 +888,30 @@ class Toolkit:
                 # Failure of one optional skill must not misrepresent its activation.
                 errors.append({'name': name, 'error_type': type(exc).__name__})
 
-        lower = task.casefold()
+        actionable_task = _split_explicit_prohibitions(task)[0] if decision['excluded_clauses'] else task
+        lower = ' '.join(actionable_task.casefold().split())
         profiles = routing['profiles']
-        if len(profiles) > 1 or routing['profile'] == 'ui-orchestra':
+        if routing['review_only']:
+            role = 'reviewer'
+        elif len(profiles) > 1 or routing['profile'] == 'ui-orchestra':
             role = 'orchestrator'
-        elif ('review' in lower or 'ревью' in lower or 'проверка кода' in lower):
+        elif (('review' in lower or 'ревью' in lower or 'проверка кода' in lower)
+              and not CODE_CHANGE.search(lower) and not DOC_WRITE.search(lower)):
             role = 'reviewer'
         elif routing['profile'].startswith('qa-'):
+            role = 'qa-verifier'
+        elif (routing['profile'] == 'observability-sre'
+              and re.search(r'\b(?:почему|разбери|разберись|диагностируй|why|investigate|diagnose)\b', lower)
+              and not CODE_CHANGE.search(lower) and not has_build_intent(lower)
+              and not RECOVERY_ACTION.search(lower)):
+            # An investigation needs reproduction and evidence, not instructions to edit.
             role = 'qa-verifier'
         elif routing['profile'] == 'research':
             role = 'researcher'
         else:
             role = 'implementer'
-        role_candidates = [role, 'orchestrator']
+        role_candidates = ([] if not actionable or decision['intent_mode'] == 'EXPORT_PROMPT'
+                           else [role, 'orchestrator'])
         role_name = next((r for r in role_candidates if r in self.roles), None)
         loaded_roles = []
         if role_name and role_name not in installed_roles:
@@ -747,12 +933,14 @@ class Toolkit:
             'model_tokens': 'NOT_MEASURED',
             'client_usefulness': 'NOT_TESTED',
         }
-        return {
+        result = {
             # Enabled ONLY by a caller using an explicit opt-in. No new model
             # tool invocation, provider discovery, persistent logging, or UI.
             **({'model_advisor': _model_review_hint(task)}
                if proactive_model_advice else {}),
             'primary_profile': routing['profile'],
+            'routing_decision': decision,
+            'review_only': routing['review_only'],
             'secondary_profiles': routing['secondary_profiles'],
             'visual_phase': routing['visual_phase'],
             'deferred_profiles': routing['deferred_profiles'],
@@ -760,15 +948,14 @@ class Toolkit:
             'existing_roles_status': role_inventory_status,
             'selected_skills': selected,
             'already_available_skills': present,
-            'missing_skills': missing if skill_inventory_status != 'NOT_PROVIDED' else [],
+            'missing_skills': missing if install else [],
             'required_setup': {
-                'status': ('DISCOVERY_REQUIRED' if skill_inventory_status == 'NOT_PROVIDED'
-                           else 'INSTALL_MISSING' if missing else 'VERIFY_TOOLS'),
-                'skills': ordered[:max_skills] if skill_inventory_status != 'NOT_PROVIDED' else [],
-                'executor': 'HOST_CLIENT',
+                'status': setup_status,
+                'skills': ordered[:max_skills] if install else [],
+                'executor': 'NONE' if decision['setup_restriction'] else 'HOST_CLIENT',
                 'scope': 'USER',
-                'manager_action': 'ensure',
-                'policy': self.manifest.get('required_setup_policy', {}),
+                'manager_action': 'ensure' if install else 'NONE',
+                'policy': routing['required_setup_policy'],
             },
             'skills_to_consult': ordered,
             'loaded_skills': loaded_skills,
@@ -784,6 +971,7 @@ class Toolkit:
             'project_files_changed': False,
             'installation_performed': False,
             'instructions': [
+                *([REVIEW_GUIDANCE] if routing['review_only'] else []),
                 'Client must inspect applicable workspace, ancestor and user-level skill/role inventories before calling this tool; missing inventories remain unknown.',
                 *(["Read ux-ui-design-orchestra even if already installed. Check the suggested phase "
                    f"({routing['visual_phase']}) against project evidence. Resolve skills.design_originals "
@@ -798,27 +986,46 @@ class Toolkit:
                 'Reassess meaningful stage changes with toolkit_prepare_stage; pass justified names and digests of complete instructions still in context, plus applicable exclusions and active controller.',
                 'Inspect original references with toolkit_get_reference only when task requires them.',
                 'Never write Toolkit skills, roles, reports or caches into a corporate project by default; prefer the client user scope for required setup.',
-                'Install missing task-required skills and tools through the host after verifying actual absence, source, license, pinned revision and files; prefer user scope and preserve existing skills.',
-                'For bundled skills use Skill Manager ensure preview, then --apply within existing authorization; do not ask again for already authorized setup. Install deferred skills only when needed.',
-                'For required external originals use the reviewed native installer or verified skill files with licenses and provenance; never substitute reference-only methods for a required original.',
+                *([GUIDANCE_ONLY] if decision['setup_restriction'] else []),
+                *(['Discover the local inventory first. Absence is unknown. Do not install from this response.']
+                  if setup_status == 'DISCOVERY_REQUIRED' else []),
+                *(['Verify existing tools without reinstalling the reported skills.']
+                  if setup_status == 'VERIFY_TOOLS' else []),
+                *([
+                    'Install missing task-required skills and tools through the host after verifying actual absence, source, license, pinned revision and files; prefer user scope and preserve existing skills.',
+                    'For bundled skills use Skill Manager ensure preview, then --apply within existing authorization; do not ask again for already authorized setup. Install deferred skills only when needed.',
+                    'For required external originals use the reviewed native installer or verified skill files with licenses and provenance; never substitute reference-only methods for a required original.',
+                ] if install else []),
                 'Honor explicit no-install/reference-only requests and host/project restrictions. If required setup is unavailable, report a concrete BLOCKED reason; MCP itself does not install anything.',
-                'Verify installed files, client discovery and actual invocation separately. Keep project reports and caches outside Toolkit; project-scoped installation follows project approval rules.',
+                *(['Verify installed files, client discovery and actual invocation separately. Keep project reports and caches outside Toolkit; project-scoped installation follows project approval rules.']
+                  if setup_status in ('INSTALL_MISSING', 'VERIFY_TOOLS') else []),
                 'Do not claim success of tool execution or tests that were not performed.',
-                'Default FULFILL_REQUEST: perform the task in the available client; use EXPORT_PROMPT only if the user explicitly asks to write or improve a prompt.',
+                ('Ask for the actionable request. Do not act on a fallback or a prohibition.'
+                 if not actionable else
+                 'EXPORT_PROMPT: return the requested prompt without executing its subject.'
+                 if decision['intent_mode'] == 'EXPORT_PROMPT' else
+                 'FULFILL_REQUEST: follow the actionable request within its permissions.'),
             ],
         }
+        if explain:
+            why = routing['diagnostics']['explanation']
+            why['setup_status'] = result['required_setup']['status']
+            why['setup_skills'] = result['required_setup']['skills']
+            why['inventory'] = skill_inventory_status
+            why['deferred_skills'].update(dict.fromkeys(result['remaining_skills_to_consult'], 'BATCH_LIMIT'))
+            result['diagnostics']['explanation'] = why
+        return result
 
     def prepare_stage(self, task: str, stage: str, requested_skills: list[str] | None = None,
                       consulted_skills: dict[str, str] | None = None,
                       excluded_skills: list[str] | None = None, active_controller: str = '',
                       visual_approved: bool = False, max_skills: int = 3,
                       max_chars: int = 16000, candidate_offset: int = 0,
-                      external_controller: str = '') -> dict[str, Any]:
+                      external_controller: str = '', *, explain: bool = False) -> dict[str, Any]:
         """Route a client-described stage and return one bounded, read-only batch."""
-        if not isinstance(stage, str) or not stage.strip() or len(stage) > 4000:
-            raise ToolkitError('stage must be nonempty text up to 4000 characters')
-        if not isinstance(task, str) or not task.strip() or len(task) > 6000:
-            raise ToolkitError('task must be nonempty text up to 6000 characters')
+        _validate_task(task)
+        if not isinstance(stage, str) or not stage.strip() or len(stage) > STAGE_LIMIT:
+            raise ToolkitError(f'stage must be nonempty text up to {STAGE_LIMIT} characters')
         if type(max_skills) is not int or not 1 <= max_skills <= 8:
             raise ToolkitError('max_skills must be an integer between 1 and 8')
         if type(max_chars) is not int or not 1 <= max_chars <= 32000:
@@ -847,17 +1054,30 @@ class Toolkit:
             raise ToolkitError('consulted_skills must map up to 256 valid names to SHA256 digests')
 
         external_controller = _validate_external_controller(external_controller)
+        if type(explain) is not bool:
+            raise ToolkitError('explain must be a boolean')
         if external_controller:
-            return self._native_passthrough(external_controller)
-        base = self.route(task)
-        _, original_exclusions = _split_explicit_prohibitions(task)
-        stage_route = self.route('; '.join([stage] + original_exclusions))
-        exclusions = original_exclusions + _split_explicit_prohibitions(stage)[1]
-        words = [' '.join(re.findall(r'[a-zа-яё0-9]+', text.casefold().replace('ё', 'е')))
-                 for text in exclusions]
+            return self._native_passthrough(external_controller, explain)
+        # A stage has its own intent and length budget. Never append a potentially
+        # 12,000-character prohibition to its text or reparse it as a new task.
+        base = self._route(task, explain=explain)
+        stage_route = self._route(stage, inherited=base['routing_decision']['excluded_clauses'],
+                                  excluded_skills=excluded_skills, explain=explain)
+        exclusions = stage_route['routing_decision']['excluded_clauses']
+        forbidden = set(excluded_skills) | _excluded_names(exclusions, set(self.skills) | set(requested_skills or []))
+        no_intent = any(r['routing_decision']['status'] == 'NO_POSITIVE_INTENT' for r in (base, stage_route))
+        export_only = any(r['routing_decision']['intent_mode'] == 'EXPORT_PROMPT' for r in (base, stage_route))
+        if export_only:
+            # Keep all stage exclusions, even when the stage describes the prompt's subject.
+            stage_route = base if base['routing_decision']['intent_mode'] == 'EXPORT_PROMPT' else stage_route
+            no_intent = no_intent or 'prompt-refinement' in forbidden
+        elif base['review_only']:
+            stage_route = base
+        review_only = stage_route['review_only']
         selected = list(dict.fromkeys(requested_skills if requested_skills is not None else
                                       stage_route['routing_decision']['primary_skills']))
         blocked, conflicts, errors, loaded, skipped, deferred = [], [], [], [], [], []
+        deferrals = {}
         controller = active_controller
         visual_gate = 'NOT_REQUIRED_BY_ROUTER'
         if base['visual_phase'] != 'none':
@@ -865,11 +1085,8 @@ class Toolkit:
                            if visual_approved and base['visual_phase'] != 'audit-only'
                            else 'APPROVAL_REQUIRED')
         def prohibited(name: str) -> bool:
-            phrase = name.replace('-', ' ')
-            return (name in excluded_skills or
-                    any(re.search(r'(?<!\w)' + re.escape(phrase) + r'(?!\w)', w) for w in words) or
-                    base['routing_decision']['status'] == 'NO_POSITIVE_INTENT' or
-                    stage_route['routing_decision']['status'] == 'NO_POSITIVE_INTENT')
+            return (no_intent or name in forbidden or (export_only and name != 'prompt-refinement')
+                    or (review_only and name not in stage_route['skills']))
         budget = max_chars
         for name in selected:
             if prohibited(name):
@@ -877,6 +1094,7 @@ class Toolkit:
                 continue
             if visual_gate == 'APPROVAL_REQUIRED' and name not in base['skills']:
                 deferred.append(name)
+                deferrals[name] = visual_gate
                 continue
             if name not in self.skills:
                 errors.append({'name': name, 'error_type': 'UNKNOWN_SKILL'})
@@ -898,6 +1116,7 @@ class Toolkit:
                 budget -= len(item['content'])
             else:
                 deferred.append(name)
+                deferrals[name] = 'CHARACTER_LIMIT'
         next_step = ('RESOLVE_BLOCKERS' if errors or conflicts or
                      (visual_gate == 'APPROVAL_REQUIRED' and deferred) else
                      'COMPLETE_TRUNCATED_GUIDANCE' if any(row['truncated'] for row in loaded) else
@@ -917,8 +1136,9 @@ class Toolkit:
                 candidates.append(name)
                 seen_candidates.add(name)
         candidate_end = min(candidate_offset + 8, len(candidates))
-        return {
-            'stage_profile': stage_route['routing_decision']['primary_profile'],
+        result = {
+            'stage_profile': None if no_intent else stage_route['routing_decision']['primary_profile'],
+            'review_only': review_only,
             'candidate_skills': candidates[candidate_offset:candidate_end],
             'candidate_total': len(candidates),
             'next_candidate_offset': candidate_end if candidate_end < len(candidates) else None,
@@ -943,13 +1163,39 @@ class Toolkit:
             'installation_status': 'NOT_VERIFIED', 'client_activation': 'NOT_OBSERVED',
             'execution': 'NOT_RUN', 'project_files_changed': False,
             'instructions': [
+                *([REVIEW_GUIDANCE] if review_only else []),
                 *([CREATION_GUIDANCE] if base['visual_phase'] == 'create-design' else []),
+                *([GUIDANCE_ONLY] if base['routing_decision']['setup_restriction']
+                  or stage_route['routing_decision']['setup_restriction'] else []),
                 'Client decides applicability and enforces user and project rules; lexical routing does not resolve every prohibition or conflict.',
                 'Record a digest only after the complete instruction is available in the current context; read truncated text with toolkit_get_skill.',
                 'Reassess on a meaningful stage change; send only the selected batch and relevant previously consulted digests.',
                 'Reading guidance does not install or activate a native skill or start an agent.',
             ],
         }
+        if explain:
+            why = stage_route['diagnostics']['explanation']
+            if no_intent:
+                why.update(status='NO_POSITIVE_INTENT', reason='No actionable request remains for this stage.',
+                           secondary_profiles=[], setup_restriction='NO_POSITIVE_INTENT',
+                           priority_basis='NOT_EVALUATED', deferred_profiles=[])
+            elif base['routing_decision']['setup_restriction']:
+                why['setup_restriction'] = base['routing_decision']['setup_restriction']
+            why.update(profile=result['stage_profile'],
+                       priority_skills=result['suggested_skills'] if result['stage_profile'] else [],
+                       selection_basis=result['selection_basis'], visual_gate=visual_gate,
+                       excluded_clause_count=len(exclusions))
+            for name in sorted((forbidden | set(blocked)) & self.skills.keys()):
+                why['excluded_skills'][name] = (
+                    'CLIENT_EXCLUSION' if name in excluded_skills else
+                    'EXPLICIT_PROHIBITION' if name in forbidden else
+                    'NO_POSITIVE_INTENT' if no_intent else
+                    'EXPORT_PROMPT' if export_only else 'REVIEW_ONLY' if review_only else 'NOT_VERIFIED')
+            why['excluded_skills'].update(dict.fromkeys(conflicts, 'CONTROLLER_CONFLICT'))
+            why['deferred_skills'] = {k: v for k, v in deferrals.items() if k in self.skills}
+            result['diagnostics'] = self.diagnostic(loaded_skills=[row['name'] for row in loaded])
+            result['diagnostics']['explanation'] = why
+        return result
 
     def assess_skill_coverage(self, query: str) -> dict[str, Any]:
         """Conservative local evidence, never proof of semantic coverage.
@@ -958,8 +1204,8 @@ class Toolkit:
         overlaps are ambiguous hints; no overlap is lexical absence, not a
         statement that no suitable skill exists. No remote lookup or import.
         """
-        if not isinstance(query, str) or not query.strip() or len(query) > 500:
-            raise ToolkitError('query must be nonempty text up to 500 characters')
+        if not isinstance(query, str) or not query.strip() or len(query) > COVERAGE_LIMIT:
+            raise ToolkitError(f'query must be nonempty text up to {COVERAGE_LIMIT} characters')
         needle = query.strip().casefold()
         found = next((name for name in self.skills if name.casefold() == needle), None)
         if found is not None:
@@ -970,7 +1216,7 @@ class Toolkit:
         text = re.sub(r'\s+', ' ', needle.replace('ё', 'е'))
         candidates = []
         for profile, terms in ROUTES:
-            if profile not in self.profiles or not any(match_term(text, term) for term in terms):
+            if profile not in self.profiles or not _profile_hits(profile, terms, text):
                 continue
             skill_names = [name for name in self.profiles[profile] if name in self.skills]
             for name in skill_names:
@@ -1023,102 +1269,150 @@ class Toolkit:
         }
 
     def route(self, task: str, profile: str = '',
-              external_controller: str = '') -> dict[str, Any]:
-        if not isinstance(task, str) or not task.strip() or len(task) > 12000:
-            raise ToolkitError('task must be nonempty text up to 12000 characters')
+              external_controller: str = '', *, explain: bool = False) -> dict[str, Any]:
+        _validate_task(task)
         if not isinstance(profile, str):
             raise ToolkitError('profile must be a string')
         external_controller = _validate_external_controller(external_controller)
+        if type(explain) is not bool:
+            raise ToolkitError('explain must be a boolean')
         if external_controller:
-            return self._native_passthrough(external_controller)
+            return self._native_passthrough(external_controller, explain)
+        route = self._route(task, profile, explain=explain)
+        if len(task) > COVERAGE_LIMIT:
+            coverage = {'coverage': 'NOT_EVALUATED', 'evidence': 'query_exceeds_coverage_limit',
+                        'external_skill_install': 'NOT_AUTHORIZED', 'client_activation': 'NOT_OBSERVED',
+                        'requires_review': True}
+        else:
+            coverage = self.assess_skill_coverage(task)
+            if (route['review_only'] or route['routing_decision']['excluded_clauses']
+                    or route['routing_decision']['intent_mode'] == 'EXPORT_PROMPT'):
+                coverage['candidates'] = [n for n in coverage['candidates'] if n in route['skills']]
+        return {**route, 'skill_coverage': coverage}
+
+    def _route(self, task: str, profile: str = '', *, inherited: list[str] | None = None,
+               excluded_skills: list[str] | None = None, explain: bool = False) -> dict[str, Any]:
+        """Select guidance from validated input, independently of short lexical coverage."""
         actionable_task, excluded_clauses = _split_explicit_prohibitions(task)
+        excluded_clauses = (inherited or []) + excluded_clauses
+        forbidden = _excluded_names(excluded_clauses, self.skills.keys() | self.profiles.keys())
+        forbidden.update(excluded_skills or [])
+        available = self.profiles.keys() - forbidden
+        if profile and profile not in self.profiles:
+            raise ToolkitError('Unknown profile; see toolkit_catalog(kind=profiles)')
         text = re.sub(r'\s+', ' ', actionable_task.casefold().replace('ё', 'е'))
         no_positive_intent = bool(excluded_clauses) and not actionable_task
+        if profile in forbidden or no_positive_intent:
+            profile = ''
         visual_text = _visual_text(text)
         matches = {
-            candidate: [term for term in terms
-                        if match_term(visual_text if candidate in ('ui-orchestra', 'ux-design') else text, term)]
-            for candidate, terms in ROUTES if candidate in self.profiles
+            candidate: _profile_hits(candidate, terms, visual_text if candidate in ('ui-orchestra', 'ux-design') else text)
+            for candidate, terms in ROUTES if candidate in available and candidate != 'prompt-refinement'
         }
         matches = {candidate: hits for candidate, hits in matches.items() if hits}
-        if 'qa-ui' in self.profiles and (ui_test := UI_TEST_OBJECT.search(text)):
+        if 'qa-ui' in available and (ui_test := UI_TEST_OBJECT.search(text)):
             matches.setdefault('qa-ui', [ui_test.group()])
-        explicit_prompt = _explicit_prompt_request(text)
-        if explicit_prompt and 'prompt-refinement' in self.profiles:
-            matches.setdefault('prompt-refinement', ['explicit-prompt-artifact'])
+        # The topic of an exported prompt cannot nominate implementation stages.
+        explicit_prompt = (profile == 'prompt-refinement' or
+                           (not profile and 'prompt-refinement' in available and _explicit_prompt_request(text)))
+        change = CODE_CHANGE.search(text)
+        review_candidate = (not profile and not explicit_prompt and not change and bool(CODE_REVIEW.search(text))
+                            and not DOC_WRITE.search(text))
+        if review_candidate:
+            # Bind a visual action to its own object, not the subject of the PR.
+            visual_text = '; '.join(clause for clause in REVIEW_ACTION.split(visual_text)
+                                    if VISUAL_CHANGE.match(clause))
+        phase = 'none' if explicit_prompt else _visual_phase(visual_text, excluded_clauses)
+        review_only = review_candidate and phase == 'none'
+        if explicit_prompt:
+            matches = {'prompt-refinement': ['explicit-prompt-artifact']}
+        elif review_only:
+            # Use the existing general profile, restricted to review and any requested QA.
+            matches = {k: v for k, v in matches.items() if k in QA_PROFILES}
+            if 'general' in available:
+                matches['general'] = ['code-review-request']
+        elif change and 'codex-feature' in available and not matches:
+            matches['codex-feature'] = [change.group()]
         secondary: list[str] = []
         deferred: list[str] = []
-        phase = _visual_phase(visual_text, excluded_clauses)
         visual_phase = 'none'
         if profile:
-            if profile not in self.profiles:
-                raise ToolkitError('Unknown profile; see toolkit_catalog(kind=profiles)')
             chosen = profile
+            reason = 'The caller explicitly selected this profile.'
             matched = ['explicit-profile']
             if chosen == 'ui-orchestra':
                 visual_phase = phase
         else:
             chosen = next(iter(matches), 'general')
+            reason = ('The request asks for a prompt to use elsewhere.' if explicit_prompt else
+                      f'The first matching rule was {chosen}.')
             building = has_build_intent(text)
             engineering = [name for name in ('fullstack', 'backend', 'frontend') if name in matches]
             qa = [name for name in matches if name in QA_PROFILES]
             # More specific QA takes precedence over generic testing guidance.
             specific_qa = next((name for name in qa if name != 'qa-core'), qa[0] if qa else '')
-            if explicit_prompt and 'prompt-refinement' in self.profiles:
-                chosen = 'prompt-refinement'
-            elif phase != 'none' and 'ui-orchestra' in self.profiles:
+            if review_only:
+                chosen = 'general'
+                reason = 'Read-only review takes priority over implementation.'
+                if specific_qa:
+                    secondary.append(specific_qa)
+            elif phase != 'none' and 'ui-orchestra' in available:
                 chosen = 'ui-orchestra'
+                reason = 'The visual phase takes priority over implementation.'
                 visual_phase = phase
                 deferred = engineering + ([specific_qa] if specific_qa else [])
                 deferred = list(dict.fromkeys(x for x in deferred if x != 'ui-orchestra'))
             elif ('docs-technical' in matches and not building and
+                  (not change or DOC_EDIT.match(text, change.start())) and
+                  ('security-engineering' not in matches or
+                   (DOC_EDIT.match(text) and not re.search(r'\b(?:и|and)\b', text))) and
                   not (set(matches) - {'docs-technical', 'backend', 'frontend',
-                                       'codex-feature'}) and
-                  re.search(
-                      r'(?<!\w)(?:обнови|обновить|дополни|проверь|проверить|'
-                      r'отредактируй|напиши|составь|edit|update|review|write|draft)\s+'
-                      r'(?:\S+\s+){0,2}(?:api[- ]?)?'
-                      r'(?:документац\w*|documentation|readme|docs)(?!\w)',
-                      text,
-                  )):
+                                       'security-engineering', 'codex-feature'}) and DOC_EDIT.search(text)):
                 # An API mention inside a documentation-only request is not
                 # sufficient evidence to eagerly load backend engineering.
                 chosen = 'docs-technical'
+                reason = 'The requested change is to documentation.'
             elif building and engineering:
-                if ('fullstack' in self.profiles and
+                if ('fullstack' in available and
                     ('fullstack' in matches or ('backend' in matches and 'frontend' in matches))):
                     chosen = 'fullstack'
                 else:
                     chosen = engineering[0]
+                reason = f'The implementation request matched the {chosen} engineering route.'
                 if specific_qa and specific_qa != chosen:
                     secondary.append(specific_qa)
+                    reason += f' The {specific_qa} checks are secondary.'
             elif building and chosen in QA_PROFILES and 'codex-feature' in matches and not engineering:
                 # E.g. "Реализуй функцию и покрой её тестами" - implementation + QA.
                 chosen = 'codex-feature'
+                reason = 'The request combines a feature change with tests.'
                 if specific_qa:
                     secondary.append(specific_qa)
             elif chosen in QA_PROFILES and specific_qa:
                 chosen = specific_qa
+                reason = f'The highest priority QA match was {chosen}.'
             elif chosen == 'ui-orchestra' and 'qa-ui' in matches:
                 secondary.append('qa-ui')
             matched = matches.get(chosen, ['visual-design-gate'] if visual_phase != 'none' else [])
             if chosen == 'fullstack' and 'fullstack' not in matches:
                 matched = matches.get('backend', []) + matches.get('frontend', [])
-            if chosen not in self.profiles:
-                chosen = 'general' if 'general' in self.profiles else next(iter(self.profiles), '')
+            if chosen not in available:
+                chosen = 'general' if 'general' in available else ''
                 matched = []
-        profiles = [chosen] + [name for name in secondary if name in self.profiles and name != chosen]
+        profiles = [chosen] + [name for name in secondary if name in available and name != chosen]
         selected: list[str] = []
         unavailable: list[str] = []
         dropped_controllers: list[str] = []
         active_controller = ''
         for item in profiles:
             for name in self.profiles.get(item, []):
+                if review_only and item == 'general' and name != 'code-review':
+                    continue
+                if no_positive_intent or name in forbidden:
+                    continue
                 if name not in self.skills:
                     if name not in unavailable:
                         unavailable.append(name)
-                elif no_positive_intent or any(name.replace('-', ' ') in ' '.join(re.findall(r'[a-zа-яё0-9]+', clause.casefold().replace('ё', 'е'))) for clause in excluded_clauses):
-                    continue
                 elif name in CONFLICT_GROUP and active_controller and name != active_controller:
                     if name not in dropped_controllers:
                         dropped_controllers.append(name)
@@ -1126,20 +1420,28 @@ class Toolkit:
                     selected.append(name)
                     if name in CONFLICT_GROUP:
                         active_controller = name
-        priority = []
+        priority = ['code-review'] if review_only and 'code-review' in selected else []
         for item in profiles:
             for name in PRIORITY_SKILLS.get(item, ()):
                 if name in selected and name not in priority:
                     priority.append(name)
+        priority_basis = ('REVIEW_FIRST' if review_only and 'code-review' in priority else
+                          'PROFILE_PRIORITY' if priority else 'PROFILE_ORDER')
         if not priority:
             priority = selected[:4]
         intent_mode = 'EXPORT_PROMPT' if explicit_prompt else 'FULFILL_REQUEST'
         route_status = ('NO_POSITIVE_INTENT' if no_positive_intent else
                         'SUGGESTIONS_ONLY' if matched else 'INSUFFICIENT_EVIDENCE')
+        restriction = (route_status if route_status != 'SUGGESTIONS_ONLY' else
+                       'USER_OPT_OUT' if NO_INSTALL.search(task) else None)
+        policy = self.manifest.get('required_setup_policy', {})
+        if restriction:
+            policy = {'mode': 'GUIDANCE_ONLY', 'executor': 'NONE', 'bundled_manager_action': 'NONE'}
         routing_decision = {
             'schema_version': 1,
             'intent_mode': intent_mode,
             'status': route_status,
+            'setup_restriction': restriction,
             'primary_profile': chosen if matched and not no_positive_intent else None,
             'primary_skills': priority[:1] if matched and not no_positive_intent else [],
             'auxiliary_profiles': profiles[1:],
@@ -1152,19 +1454,25 @@ class Toolkit:
             'installation_performed': False,
             'project_files_changed': False,
         }
-        return {
+        result = {
             'profile': chosen, 'secondary_profiles': profiles[1:], 'profiles': profiles,
             'matched_profiles': list(matches),
             'routing_decision': routing_decision,
+            'required_setup_policy': policy,
             'deferred_profiles': deferred, 'visual_phase': visual_phase,
             'matched': matched, 'matches_by_profile': {k: v for k, v in matches.items() if k in profiles},
             'skills': selected, 'priority_skills': priority[:8],
             'unavailable': unavailable, 'excluded_conflicting_controllers': dropped_controllers,
-            'roles': ['orchestrator'] if 'orchestrator' in self.roles else [],
+            'roles': (['reviewer'] if review_only and 'reviewer' in self.roles else
+                      ['orchestrator'] if not no_positive_intent and 'orchestrator' in self.roles else []),
+            'review_only': review_only,
             'instructions': [
+                *([REVIEW_GUIDANCE] if review_only else []),
                 'Determine target project from the client workspace. Toolkit is guidance, not the target.',
                 'Inspect target AGENTS.md/CLAUDE.md and existing task approval/release rules before modifying anything.',
-                'Read the priority_skills first using toolkit_get_skill; load additional selected skills only if needed.',
+                *([GUIDANCE_ONLY] if restriction else []),
+                ('Read the priority_skills first using toolkit_get_skill; load additional selected skills only if needed.'
+                 if matched else 'Ask for clarification before acting. A fallback profile is not a request.'),
                 'Keep audit-only read-only. For create-design or audit-proposal obtain visual acceptance before implementing deferred engineering profiles.',
                 'The chosen profiles are heuristic. Refine selection using actual task requirements and project context.',
                 'Avoid parallel feature-delivery/make-feature controllers.',
@@ -1175,13 +1483,37 @@ class Toolkit:
             'classification': 'HEURISTIC_MULTI_ROUTE_NOT_MODEL_INFERENCE',
             'source': 'LOCAL_TOOLKIT_MANIFEST',
             'source_revision': self.source_revision,
-            'skill_coverage': (self.assess_skill_coverage(task) if len(task) <= 500
-                               else {'coverage': 'NOT_EVALUATED',
-                                     'evidence': 'query_exceeds_coverage_limit',
-                                     'external_skill_install': 'NOT_AUTHORIZED',
-                                     'client_activation': 'NOT_OBSERVED',
-                                     'requires_review': True}),
         }
+        if explain:
+            # Use only router decisions and catalog identifiers. Matches and clauses may contain user text.
+            if route_status == 'NO_POSITIVE_INTENT':
+                reason = 'Only prohibitions remain. Ask for the intended task.'
+            elif route_status == 'INSUFFICIENT_EVIDENCE':
+                reason = 'No supported rule matched. The fallback is descriptive only.'
+            excluded = dict.fromkeys(sorted(forbidden & self.skills.keys()), 'EXPLICIT_PROHIBITION')
+            excluded.update(dict.fromkeys(dropped_controllers, 'CONTROLLER_CONFLICT'))
+            if review_only:
+                for name in self.profiles.get('general', []):
+                    if name in self.skills and name not in selected:
+                        excluded.setdefault(name, 'REVIEW_ONLY')
+            later = {name: 'VISUAL_PHASE' for item in deferred for name in self.profiles[item]
+                     if name in self.skills and name not in selected and name not in excluded}
+            result['diagnostics'] = self.diagnostic()
+            result['diagnostics']['explanation'] = {
+                'profile': routing_decision['primary_profile'], 'mode': intent_mode,
+                'status': route_status, 'evidence_basis': routing_decision['evidence_basis'],
+                'matched_profiles': result['matched_profiles'] if not profile else [],
+                'reason': reason, 'secondary_profiles': result['secondary_profiles'],
+                'priority_skills': routing_decision['primary_skills'] + routing_decision['auxiliary_skills'],
+                'priority_basis': priority_basis if routing_decision['primary_profile'] else 'NOT_EVALUATED',
+                'excluded_clause_count': len(excluded_clauses), 'excluded_skills': excluded,
+                'excluded_profiles': sorted(forbidden & self.profiles.keys()),
+                'exclusion_evidence': ('NOT_VERIFIED' if excluded_clauses and not forbidden else
+                                       'CATALOG_MATCH' if forbidden else 'NONE'),
+                'deferred_profiles': deferred, 'deferred_skills': later, 'visual_phase': visual_phase,
+                'setup_restriction': restriction,
+            }
+        return result
 
 def _host_orchestration_tool(tk: Toolkit, name: str, args: dict[str, Any]) -> dict[str, Any]:
     """Invoke vetted local read-only contract, never a Codex session tool.
@@ -1215,9 +1547,10 @@ def _host_orchestration_tool(tk: Toolkit, name: str, args: dict[str, Any]) -> di
                               subscription_guard=args.get('subscription_guard'))
     if name == 'toolkit_codex_review_delegation':
         required = {'plan', 'spawn_response', 'wait_response'}
-        if not required <= set(args) or set(args) - required - {'host_claimed_one_shot_lease'}:
+        if not required <= set(args) or set(args) - required - {'host_claimed_one_shot_lease', 'current_review_target'}:
             raise ToolkitError('INVALID_REVIEW_ARGUMENTS')
         return module.review(args['plan'], args['spawn_response'], args['wait_response'],
+                             current_review_target=args.get('current_review_target'),
                              host_claimed_one_shot_lease=args.get('host_claimed_one_shot_lease', False))
     raise ToolkitError('UNKNOWN_CODEX_CONTRACT_TOOL')
 
@@ -1239,6 +1572,7 @@ TOOLS: list[dict[str, Any]] = [
      'inputSchema':{'type':'object','properties':{
          'plan':{'type':'object'},'spawn_response':{'type':'object'},
          'wait_response':{'type':'object'},
+         'current_review_target':{'type':'object'},
          'host_claimed_one_shot_lease':{'type':'boolean'}},
          'required':['plan','spawn_response','wait_response'],'additionalProperties':False}},
 
@@ -1257,11 +1591,12 @@ TOOLS: list[dict[str, Any]] = [
     {'name':'toolkit_catalog','description':'List available real Toolkit skills, roles or profiles (read-only).',
      'inputSchema':{'type':'object','properties':{'kind':{'type':'string','enum':['skills','roles','profiles']},'query':{'type':'string'}},'required':['kind'],'additionalProperties':False}},
     {'name':'toolkit_route_task','description':'Select primary and secondary Toolkit profiles for natural-language software engineering and QA tasks. Returns priority skills to read first; selection is heuristic, not model inference.',
-     'inputSchema':{'type':'object','properties':{'task':{'type':'string'},'profile':{'type':'string','description':'Optional explicit manifest profile'},
+     'inputSchema':{'type':'object','properties':{'task':TASK_SCHEMA,'explain':EXPLAIN_SCHEMA,
+         'profile':{'type':'string','description':'Optional explicit manifest profile'},
          'external_controller':{'type':'string','maxLength':128,'description':'User-selected original third-party controller; skip Toolkit routing.'}},'required':['task'],'additionalProperties':False}},
     {'name':'toolkit_assess_skill_coverage',
      'description':'Read-only local lexical skill coverage advisory: exact local / ambiguous / missing. Never searches external sources or installs skills.',
-     'inputSchema':{'type':'object','properties':{'query':{'type':'string','minLength':1,'maxLength':500}},
+     'inputSchema':{'type':'object','properties':{'query':QUERY_SCHEMA},
                     'required':['query'],'additionalProperties':False}},
     {'name':'toolkit_discover_external_skill_candidates',
      'description':'Explicit opt-in, pinned, public GitHub Skill path metadata search. No source contents, external execution, installation or trust approval. Requires exact source commit SHAs; defaults to NO_NETWORK.',
@@ -1283,7 +1618,7 @@ TOOLS: list[dict[str, Any]] = [
          'additionalProperties':False}},
     {'name':'toolkit_prepare_task','description':'For a Codex task, compare client-reported existing skill/role names with relevant Toolkit guidance and return only needed skill and role contents. No project scans, copies, installation or agent spawning (read-only).',
      'inputSchema':{'type':'object','properties':{
-         'task':{'type':'string'},'existing_skills':{'type':'array','items':{'type':'string'},'maxItems':256},
+         'task':TASK_SCHEMA,'explain':EXPLAIN_SCHEMA,'existing_skills':{'type':'array','items':{'type':'string'},'maxItems':256},
          'existing_roles':{'type':'array','items':{'type':'string'},'maxItems':256},
          'profile':{'type':'string'},'external_controller':{'type':'string','maxLength':128,
              'description':'Active original third-party controller; no Toolkit skills/roles or setup.'},
@@ -1294,8 +1629,8 @@ TOOLS: list[dict[str, Any]] = [
          'required':['task'],'additionalProperties':False}},
     {'name':'toolkit_prepare_stage','description':'Reassess one task stage and return a bounded batch of client-selected or heuristic-primary skill guidance. Client retains state; guidance only, with no installation.',
      'inputSchema':{'type':'object','properties':{
-         'task':{'type':'string','minLength':1,'maxLength':6000},
-         'stage':{'type':'string','minLength':1,'maxLength':4000},
+         'task':TASK_SCHEMA,'explain':EXPLAIN_SCHEMA,
+         'stage':{'type':'string','minLength':1,'maxLength':STAGE_LIMIT,'pattern':r'\S'},
          'requested_skills':{'type':'array','maxItems':8,'items':{'type':'string'}},
          'consulted_skills':{'type':'object','maxProperties':256,'additionalProperties':{'type':'string'},
              'description':'Client-confirmed complete instruction SHA256 by name; send relevant names only.'},
@@ -1517,7 +1852,7 @@ def dispatch(tk: Toolkit, name: str, args: dict[str, Any]) -> dict[str, Any]:
         return tk.catalog(args.get('kind', ''), args.get('query', ''))
     if name == 'toolkit_route_task':
         return tk.route(args.get('task', ''), args.get('profile', ''),
-                        args.get('external_controller', ''))
+                        args.get('external_controller', ''), explain=args.get('explain', False))
     if name == 'toolkit_assess_skill_coverage':
         return tk.assess_skill_coverage(args.get('query', ''))
     if name == 'toolkit_discover_external_skill_candidates':
@@ -1531,7 +1866,7 @@ def dispatch(tk: Toolkit, name: str, args: dict[str, Any]) -> dict[str, Any]:
         return tk.prepare_task(args.get('task',''), args.get('existing_skills'),
                                args.get('existing_roles'), args.get('profile',''), args.get('max_skills',3),
                                args.get('proactive_model_advice', False),
-                               args.get('external_controller', ''))
+                               args.get('external_controller', ''), explain=args.get('explain', False))
     if name == 'toolkit_prepare_stage':
         allowed = next(tool['inputSchema']['properties'] for tool in TOOLS
                        if tool['name'] == 'toolkit_prepare_stage')
@@ -1542,7 +1877,7 @@ def dispatch(tk: Toolkit, name: str, args: dict[str, Any]) -> dict[str, Any]:
                                 args.get('excluded_skills'), args.get('active_controller', ''),
                                 args.get('visual_approved', False), args.get('max_skills', 3),
                                 args.get('max_chars', 16000), args.get('candidate_offset', 0),
-                                args.get('external_controller', ''))
+                                args.get('external_controller', ''), explain=args.get('explain', False))
     if name == 'toolkit_get_reference':
         return tk.reference(args.get('skill',''),args.get('path',''),args.get('offset',0),args.get('limit',16000))
     if name == 'toolkit_get_guide':

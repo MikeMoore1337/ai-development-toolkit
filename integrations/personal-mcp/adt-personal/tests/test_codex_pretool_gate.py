@@ -155,6 +155,20 @@ class CodexPreToolGateTests(unittest.TestCase):
         event.update(cwd=str(directory), transcript_path=None, model="тест-🚲")
         self.assertEqual({}, self.invoke(raw=json.dumps(event, ensure_ascii=False).encode()))
 
+    def test_marker_requests_deny_without_echo_or_execution(self):
+        for tool in ("Bash", "apply_patch"):
+            with self.subTest(tool=tool):
+                marker = self.project / f"SYNTHETIC_PRIVATE_{tool}"
+                command = (f'echo test > "{marker}"' if tool == "Bash" else
+                           f"*** Begin Patch\n*** Add File: {marker}\n+test\n*** End Patch")
+                event = self.event(tool, {"command": command})
+                event["tool_use_id"] = f"synthetic-{tool}"
+                self.assertFalse(marker.exists())
+                response = self.invoke(event)
+                self.assert_denied(response)
+                self.assertNotIn("SYNTHETIC_PRIVATE", json.dumps(response))
+                self.assertFalse(marker.exists())
+
     def test_duplicate_event_is_stateless_and_does_not_execute(self):
         event = self.event("apply_patch", {"command": "marker-file"})
         before = set(self.project.iterdir())

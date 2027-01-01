@@ -2,11 +2,15 @@
 
 [Русская версия](ru/ROADMAP.md)
 
-## Current baseline (24 October 2026)
+## Current sources
 
-The latest **published source release** is [v5.5.6](https://github.com/MikeMoore1337/ai-development-toolkit/releases/tag/v5.5.6), with `MANIFEST.json.version = 5.5.6` at immutable tag commit `490cec222c4c2551a7bbe6f20bb0e9a316af13e1`. The [archive CI](https://github.com/MikeMoore1337/ai-development-toolkit/actions/runs/40109117878) verified SHA256 and technical provenance; publication-time docs were stale and are corrected separately. Real-agent effectiveness and independent legal rights remain unverified. Later `main` commits are not automatically released. See [release procedure](RELEASE_PROCESS.md).
+See the [manifest](../MANIFEST.json) and [catalog](SKILLS_CATALOG.md) for this checkout, [releases](https://github.com/MikeMoore1337/ai-development-toolkit/releases) for published versions and [GitHub Issues](https://github.com/MikeMoore1337/ai-development-toolkit/issues) for task status.
 
-The declared catalog at this revision contains **82 skills, 45 profiles and 16 roles**. Use [MANIFEST.json](../MANIFEST.json) for the authoritative current counts. CI checks source format, packaging, provenance, release integrity and offline contracts; it does **not** prove actual agent discovery or improved task outcomes.
+## Historical snapshot on 24 October 2026
+
+On that date the latest **published source release** was [v5.5.6](https://github.com/MikeMoore1337/ai-development-toolkit/releases/tag/v5.5.6), with `MANIFEST.json.version = 5.5.6` at immutable tag commit `490cec222c4c2551a7bbe6f20bb0e9a316af13e1`. The [archive CI](https://github.com/MikeMoore1337/ai-development-toolkit/actions/runs/40109117878) verified SHA256 and technical provenance; publication-time docs were stale and are corrected separately. Real-agent effectiveness and independent legal rights remain unverified. Later `main` commits are not automatically released. See [release procedure](RELEASE_PROCESS.md).
+
+The catalog on that date contained **82 skills, 45 profiles and 16 roles**. CI checks source format, packaging, provenance, release integrity and offline contracts; it does **not** prove actual agent discovery or improved task outcomes.
 
 This page is a development guide, **not an auto-updating Issue tracker**. Click the linked GitHub Issues for current status and acceptance evidence.
 

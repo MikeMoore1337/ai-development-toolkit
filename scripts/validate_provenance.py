@@ -158,13 +158,16 @@ def validate(root: Path = ROOT, mode: str = "inventory") -> dict:
             fail("OWNER_AMENDMENT", f"amendment[{index}]: addition lacks review context")
             continue
         for name, digest in changes.items():
-            if name not in original or not isinstance(digest, str) or not re.fullmatch(r"[0-9a-f]{64}", digest):
+            if ((name not in original and name not in added_files)
+                    or not isinstance(digest, str) or not re.fullmatch(r"[0-9a-f]{64}", digest)):
                 fail("OWNER_AMENDMENT", f"amendment[{index}]: unexpected changed path: {name!r}")
                 continue
-            if name in amended_files and predecessors.get(name) != amended_files[name]:
+            # A previously added reference also has a reviewed predecessor.
+            previous = amended_files.get(name, added_files.get(name))
+            if previous is not None and predecessors.get(name) != previous:
                 fail("OWNER_CHAIN", f"amendment[{index}]: wrong prior hash: {name}")
                 continue
-            if name not in amended_files and name in predecessors:
+            if previous is None and name in predecessors:
                 fail("OWNER_CHAIN", f"amendment[{index}]: unnecessary prior hash: {name}")
                 continue
             amended_files[name] = digest

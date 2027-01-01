@@ -30,7 +30,9 @@ The plugin ships four **small routing skills**, not a second copy of the full AD
 
 ## Prerequisites
 
-Cursor, Python 3.10+ available as `python`, and an existing [ADT Personal MCP](../personal-mcp/README.md) installation with its separate Toolkit checkout. Windows defaults to `%LOCALAPPDATA%\ADT-Personal\mcp\adt_mcp.py` and `%LOCALAPPDATA%\ADT-Personal\toolkit-source`. Linux/macOS default to `${XDG_DATA_HOME:-~/.local/share}/adt-personal`. Override with absolute environment paths `ADT_PERSONAL_MCP` and `ADT_TOOLKIT_SOURCE` if necessary.
+Use Cursor, Python 3.10+ and [ADT Personal MCP](../personal-mcp/README.md) with its separate Toolkit checkout. Keep `adt_mcp.py` and `adt_discovery.py` together. Windows defaults to `%LOCALAPPDATA%\ADT-Personal\mcp\adt_mcp.py` and `%LOCALAPPDATA%\ADT-Personal\toolkit-source`. Linux/macOS default to `${XDG_DATA_HOME:-~/.local/share}/adt-personal`. For custom paths, set `ADT_PERSONAL_MCP` to the absolute script path and `ADT_TOOLKIT_SOURCE` to the checkout containing `MANIFEST.json` in Cursor's environment. Cursor does not require Codex CLI registration.
+
+On Linux/macOS run `python3 --version` and substitute `python3` for `python` throughout. Choose a persistent interpreter. The installer writes its absolute path only to the managed plugin's `mcp.json`, so Cursor can start it without a `python` alias. If you move or remove that interpreter, preview `update` with its replacement and repeat with `--apply` after reviewing the plan.
 
 ### Reuse an existing global Cursor ADT MCP
 
@@ -41,6 +43,8 @@ If ~/.cursor/mcp.json already registers ai-development-toolkit, avoid a duplicat
     python integrations/cursor-plugin/scripts/manage.py doctor
 
 This preserves the global MCP registration and omits the bundled mcp.json from the installed plugin. The unflagged installer fails closed on duplicate registration. The reuse flag requires an existing compatible global ADT server.
+
+The global `ai-development-toolkit` stdio entry may use `python`, `py`, `python3` or a versioned interpreter such as `python3.12`, including absolute paths. Its arguments must run `adt_mcp.py --source <checkout>`. Use absolute paths for both files and checkout. Keep that command available to Cursor. Updating the plugin preserves reuse mode.
 
 ## Install / update / rollback
 
@@ -58,7 +62,19 @@ python integrations/cursor-plugin/scripts/manage.py rollback --apply
 
 The default target is `~/.cursor/plugins/local/ai-development-toolkit`. Each mutation requires `--apply`. Unmanaged, symlinked or locally modified destinations are rejected; replaced managed versions are backed up outside Cursor's plugin discovery directory. `rollback` restores the last managed version or removes a first install. No project files or MCP registrations are changed.
 
-Reload Cursor using **Developer: Reload Window**, then open **Customize** and independently confirm components (skills, rules, commands, MCP). Make actual `toolkit_info` and `toolkit_prepare_task` calls in Cursor Agent; `doctor` only validates local files and does not prove real invocation. Avoid registering ADT again in `~/.cursor/mcp.json` if the plugin MCP is already active.
+### Check the result
+
+Run `install` without `--apply` first. Compare `mcp_mode` in the preview and installation result.
+
+- `bundled` adds a Personal MCP launcher to the local plugin. If a global ADT entry already exists, stop before applying. Check the registration name and paths, then preview again with `--reuse-global-mcp`.
+- `reuse-global` uses that existing entry. Check `global_adt_mcp_registered=true` and `mcp.status=READY` in the `doctor` report. Restore a missing registration before repeating the check.
+
+Update the Git checkout, the plugin via `manage.py update` and the [installed Personal MCP](../personal-mcp/README.md) separately. Before `rollback --apply`, review `ROLLBACK_PREVIEW` and the target state. A successful rollback returns `RESTORED_PREVIOUS` for a restored backup or `UNINSTALLED` after a first install. Run `doctor` again and reload the window.
+
+- Exit code 0 means the diagnostic ran. `status=MANAGED_CLEAN` verifies the installed files. Also check `mcp_mode` and `mcp.status`.
+- `READY` means the configured command can be found in the diagnostic environment and the local server files and source manifest exist. In `reuse-global` mode the probe uses the global entry's paths. It does not execute the command from that entry.
+- For `BLOCKED`, follow `mcp.reason`. Check the interpreter, both server files and the checkout. For a missing global entry, restore the original registration. Run `doctor` again. For `NOT_CHECKED`, inspect the plugin status first.
+- Use **Developer: Reload Window**, then **Customize** to check skills, rules, commands and MCP. In Cursor Agent call `toolkit_info` for the server version and `toolkit_prepare_task` for a test task. Check the actual tool trace and returned guidance. Discovery and invocation remain `NOT_VERIFIED` until checked in Cursor.
 
 Native skills: `adt-development`, `adt-qa`, `adt-security`, `adt-ux-ui`. Commands: `/adt-build`, `/adt-qa`, `/adt-security`, `/adt-ui`. The installed MCP remains **READ_ONLY**, model use is governed by Cursor separately, and no paid API is introduced. Source updates do not update the installed Personal MCP executable.
 

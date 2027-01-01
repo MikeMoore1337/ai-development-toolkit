@@ -7,6 +7,7 @@ Callers must supply capabilities; recommendations are not execution proof.
 from __future__ import annotations
 import argparse
 import json
+import re
 from pathlib import Path
 from typing import Any
 
@@ -117,12 +118,28 @@ def advise(request: Any) -> dict:
         "evidence": "CALLER_DECLARED_CAPABILITY_NOT_INDEPENDENTLY_VERIFIED",
     }
 
-def authorize(request: Any, consent: Any) -> dict:
+def validate_review_target(target: Any) -> None:
+    """A PR review must identify one repository and full GitHub head SHA."""
+    if not isinstance(target, dict) or set(target) != {"repository", "head_sha"}:
+        raise AdvisorError("INVALID_REVIEW_TARGET")
+    repo, sha = target["repository"], target["head_sha"]
+    if (not isinstance(repo, str)
+            or not re.fullmatch(r"[a-zA-Z0-9][a-zA-Z0-9-]{0,38}/[a-zA-Z0-9._-]{1,100}", repo)
+            or repo.split("/")[1] in (".", "..")
+            or not isinstance(sha, str) or not re.fullmatch(r"[0-9a-f]{40}", sha) or sha == "0" * 40):
+        raise AdvisorError("INVALID_REVIEW_TARGET")
+
+
+def authorize(request: Any, consent: Any, *, codex_v2_review: bool = False) -> dict:
     """Validate one task/revision/mode, without executing a model call."""
     r = _request(request)
-    if not isinstance(consent, dict) or set(consent) != {
-        "task_id", "inventory_revision", "mode", "approved_models", "max_extra_calls",
-    }:
+    fields = {"task_id", "inventory_revision", "mode", "approved_models", "max_extra_calls"}
+    if codex_v2_review is True:
+        fields.add("purpose")
+        if isinstance(consent, dict) and "review_target" in consent:
+            fields.add("review_target")
+            validate_review_target(consent["review_target"])
+    if not isinstance(consent, dict) or set(consent) != fields:
         raise AdvisorError("INVALID_CONSENT_FIELDS")
     if (consent["task_id"] != r["task_id"]
             or consent["inventory_revision"] != r["inventory_revision"]):
@@ -138,6 +155,13 @@ def authorize(request: Any, consent: Any) -> dict:
     cap = consent["max_extra_calls"]
     if type(cap) is not int or not 0 <= cap <= 10:
         raise AdvisorError("INVALID_EXTRA_CALL_CAP")
+    # Only the native review host opts into this contract. Ordinary switches,
+    # generic callbacks and automatic selection still exclude the primary.
+    if codex_v2_review is True and (
+            consent["purpose"] != "INDEPENDENT_REVIEW"
+            or mode != "RECOMMEND_WITH_CONFIRMATION" or cap != 1
+            or models != [r["current_model"]] or r["delegation"] != "VERIFIED"):
+        raise AdvisorError("INVALID_INDEPENDENT_REVIEW_CONSENT")
     if mode == "SINGLE_MODEL":
         if models or cap:
             raise AdvisorError("SINGLE_MODEL_MUST_NOT_DELEGATE")
@@ -148,7 +172,8 @@ def authorize(request: Any, consent: Any) -> dict:
                 "model_selection_policy": "CURRENT_MODEL_ONLY",
                 "execution": "NOT_RUN", "task_id": r["task_id"]}
     if (not models or cap < 1 or r["inventory_status"] != "VERIFIED"
-            or any(m == r["current_model"] or m not in r["available_models"] for m in models)):
+            or (codex_v2_review is not True and r["current_model"] in models)
+            or any(m not in r["available_models"] for m in models)):
         raise AdvisorError("UNVERIFIED_OR_EMPTY_MODEL_SELECTION")
     if mode == "AUTO_OPT_IN" and (
             r["switching"] != "VERIFIED" and r["delegation"] != "VERIFIED"

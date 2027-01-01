@@ -4,7 +4,11 @@
 
 ## Features and boundaries
 
-Toolkit includes a real **stdio MCP server** (`scripts/toolkit_mcp.py`) built with Python 3.12+ standard library, no paid APIs or model requests. Its eight tools provide skill catalog/search/reading, specialist and QA role listing/reading, advisory task routing, Skill Manager installation preview, and managed skill status. Roles are guidance documents, **not** automatically started autonomous agents.
+Project MCP runs over stdio with Python 3.12+ (`scripts/toolkit_mcp.py`). It needs no paid API or model requests. The MCP request `tools/list` returns the current inventory. Here are a few examples.
+
+- `toolkit_catalog`, `toolkit_search_skills` and `toolkit_read_skill` help you find and read skills.
+- `toolkit_list_roles` and `toolkit_read_role` return role instructions. Reading a role does not start an agent.
+- `toolkit_preview_install` shows a skill installation plan and `toolkit_status` reports managed skill status.
 
 **All MCP tools are read-only.** They do not install skills or alter a user's project. When an agent needs to add skills, it can show a preview and ask the operator to use Skill Manager with explicit `--apply`. The separate installer below writes only a project-scoped MCP configuration **after the user executes --apply**. Neither process automatically installs an AI client.
 
@@ -28,7 +32,7 @@ The installer writes `.codex/config.toml` or `.mcp.json` in that project; it doe
 
 ## Windows PowerShell
 
-**Two different paths are required:** `$toolkit` is the checkout of **AI Development Toolkit** (the folder containing `scripts\toolkit_mcp.py`); `$project` is the **existing project where you want Codex to use Toolkit**, for example `your-fitness-coach`. Point `$project` to the Toolkit repository only when you intentionally want MCP inside Toolkit itself. The installer configures that project, not all Codex workspaces.
+Set `$toolkit` to the ADT checkout containing `scripts\toolkit_mcp.py` and `$project` to an existing project. Use the same path only when developing Toolkit itself.
 
 **1. Check Python first.** Run `py --list-paths` and `py -3 --version` in PowerShell. The selected Python must be **3.12 or newer**. `py -3.12` works only if that exact version is installed; `py -3` selects the available Python 3 runtime. If `py` is unavailable, check `python --version` and use `python` instead of `py -3` in the examples below, provided the version is 3.12+. Otherwise install Python from [python.org](https://www.python.org/downloads/windows/), reopen PowerShell and repeat the check. A `No suitable Python runtime found` message means the installer **has not started**.
 
@@ -40,7 +44,8 @@ $project = 'C:\path\to\my-project'
 $script = Join-Path $toolkit 'scripts\toolkit_mcp.py'
 if (-not (Test-Path -LiteralPath $script -PathType Leaf)) { throw 'Toolkit not found: check $toolkit' }
 if (-not (Test-Path -LiteralPath $project -PathType Container)) { throw 'Project not found: check $project' }
-py -3 -c "import sys; assert sys.version_info >= (3, 12), 'Python 3.12+ required'; print(sys.version)"
+py -3 -c "import sys; print(sys.version); sys.exit(0 if sys.version_info >= (3, 12) else 'Python 3.12+ required')"
+if ($LASTEXITCODE -ne 0) { throw 'Check Python before continuing' }
 ~~~
 
 **3. Preview the changes (read-only).** In the **same PowerShell session**, run:
@@ -49,7 +54,7 @@ py -3 -c "import sys; assert sys.version_info >= (3, 12), 'Python 3.12+ required
 py -3 $script install --client codex --project $project
 ~~~
 
-Review the target folder, MCP registration name and exact proposed changes. A preview is not an installation.
+Check `client`, `project`, `path` and `action`. The preview writes nothing.
 
 **4. Apply only if the preview is correct.**
 
@@ -76,7 +81,7 @@ project="$HOME/projects/existing-project"
 python3.12 scripts/toolkit_mcp.py install --client codex --project "$project"
 ~~~
 
-**Stop and review the preview.** Verify the project path, MCP server name and proposed config changes, then run the following command separately:
+**Review the plan.** Check the client, project and config file path before running the next step separately.
 
 ~~~bash
 python3.12 scripts/toolkit_mcp.py install --client codex --project "$project" --apply
@@ -91,7 +96,7 @@ project="$HOME/Projects/existing-project"
 python3.12 scripts/toolkit_mcp.py install --client codex --project "$project"
 ~~~
 
-**Stop and review the preview.** Verify the project path, MCP server name and proposed config changes, then run the following command separately:
+**Review the plan.** Check the client, project and config file path before running the next step separately.
 
 ~~~bash
 python3.12 scripts/toolkit_mcp.py install --client codex --project "$project" --apply
@@ -100,9 +105,28 @@ python3.12 scripts/toolkit_mcp.py doctor --client codex --project "$project"
 
 For **Claude Code**, replace `--client codex` with `--client claude`. Codex uses project `.codex/config.toml`, Claude Code project `.mcp.json`. The installer preserves unrelated entries, refuses conflicts or linked paths, and never edits global settings. Restart/reconnect your client, enable project trust as needed and inspect its MCP tool list. `codex mcp list` may assist, but config existence alone **does not prove client activation**.
 
-**Verify the result:** `doctor` checks configuration state. Reconnect Codex/Claude Code and inspect **the client's actual MCP tool list**. If Toolkit is missing, check Python executable paths, the Toolkit checkout path, project trust and client settings. A written config file alone does not prove tool discovery or use by the model.
+## Reading doctor results
+
+Run `doctor` with the same Python, checkout, client and project used for installation. Exit code 0 means the check completed. A successful `doctor` report always has `"applied": false` because the check writes nothing.
+
+| Result excerpt | Next step |
+| --- | --- |
+| `"action": "INSTALL"` | The entry is absent. This is expected before setup and after removal. To connect, check `client`, `project` and `path` in the install preview, then run the install command separately with `--apply`. |
+| `"action": "ALREADY_INSTALLED"` | The entry matches. Skip reinstallation. Restart the client and verify the calls. |
+| `Existing Toolkit MCP entry differs` | Exit code 2. The conflicting entry is preserved. Check the original Python and ADT paths and back up your config. Leave unrelated entries intact. When moving a setup, use the original Python and checkout to preview removal first. |
+
+## Verify in the client
+
+Open the same project in a new session. Approve project trust and MCP access if prompted and appropriate. Inspect the client's tools and request two calls.
+
+1. Call `toolkit_catalog` with `{}`. Expect a `version` and a `skills` list containing `qa-strategy`.
+2. Call `toolkit_read_skill` with `{"skill":"qa-strategy"}`. Expect `reference` to be `SKILL.md`, a nonempty `text` and status `SOURCE_READ_NOT_CLIENT_ACTIVATION`.
+
+Check both calls and results in the client's tool trace. A stdio test confirms the server responded. If calls are missing in the client, check project trust, the Python path and the Toolkit directory on the execution host.
 
 ## Removal and updating
+
+For Codex, uninstall removes only the three lines generated for `[mcp_servers.ai-development-toolkit]`. It preserves adjacent comments and other tables, including indented headers. If you added keys, changed the formatting or copied the block into a multiline string, removal can stop without writing. Review the project file and remove only the intended entry manually in that case.
 
 First preview; then, only if correct, remove a matching Toolkit entry with `--apply`:
 
@@ -110,14 +134,14 @@ First preview; then, only if correct, remove a matching Toolkit entry with `--ap
 python3.12 scripts/toolkit_mcp.py uninstall --client codex --project /absolute/existing-project
 ~~~
 
-**Stop and review the preview.** Verify the project path, MCP server name and proposed config changes, then run the following command separately:
+**Review the plan.** Check the client, project and config file path before running the next step separately.
 
 ~~~bash
 python3.12 scripts/toolkit_mcp.py uninstall --client codex --project /absolute/existing-project --apply
 ~~~
 
-On Windows use `py -3.12` and a real Windows project path. Removing the MCP entry does not remove copied skills.
+On Windows use the same Python command as during installation, such as `py -3` and a real Windows project path. Removing the MCP entry does not remove copied skills.
 
-The generated config contains **absolute paths** to the existing Toolkit checkout. If it moves, the config must be recreated after removing the previous entry. The MCP server **never fetches updates in the background**. Update the approved Toolkit checkout with the reviewed Git fast-forward instructions in [UPDATING.md](UPDATING.md), then reconnect the client; separately preview/update managed skills through Skill Manager.
+The generated config contains **absolute paths** to the existing Toolkit checkout. Before moving it, remove the matching entry with the original interpreter and checkout. Then install from the new path. The MCP server **never fetches updates in the background**. Update the approved Toolkit checkout with the reviewed Git fast-forward instructions in [UPDATING.md](UPDATING.md), then reconnect the client; separately preview/update managed skills through Skill Manager.
 
 The server implements MCP stdio JSON-RPC (2025-11-25/legacy initialization). It does **not** provide an HTTP endpoint for ChatGPT web, OAuth, daemon, OS package manager or remotely downloaded skills. The separately installed ChatGPT plugin is independent. CI checks the stdio handshake and safe local configuration; live Codex/Claude Code activation must be independently tested.

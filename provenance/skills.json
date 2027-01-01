@@ -64,6 +64,26 @@
       "notes": "Toolkit-authored example metadata, not a host-enforced immutable multi-issue allowlist or E2E evidence."
     },
     {
+      "id": "qa-604-test-verify-mcp-routing",
+      "path": "tests/test_verify_mcp_routing.py",
+      "name": "test_verify_mcp_routing.py",
+      "kind": "test",
+      "author": "Toolkit maintainers (claimed)",
+      "origin": "original",
+      "source_url": null,
+      "source_reference": null,
+      "source_revision": null,
+      "license": "MIT",
+      "distribution_basis": "Repository MIT declaration; independent chain of title not verified",
+      "attribution_required": false,
+      "attribution_path": null,
+      "status": "documented",
+      "evidence": "docs/SKILL_ROUTING_EVALS.md",
+      "last_reviewed": "2026-12-31",
+      "distribution": "included",
+      "notes": "Local stdio routing regression checks and synthetic examples."
+    },
+    {
       "id": "upstream-io570-contract-tests",
       "path": "tests/test_upstream_issue_orchestrator_pilot.py",
       "name": "Offline source contract tests for original Issue-Orchestrator draft",
@@ -102,6 +122,26 @@
       "last_reviewed": "2026-11-08",
       "distribution": "included",
       "notes": "Only issue #437 exact source SHA comment by authenticated OWNER can publish; release requires exact main six CI checks, provenance, checksum inventory and pre-tag PASS; no paid API/client auto-install."
+    },
+    {
+      "id": "qa-604-verify-mcp-routing",
+      "path": "scripts/verify_mcp_routing.py",
+      "name": "verify_mcp_routing.py",
+      "kind": "script",
+      "author": "Toolkit maintainers (claimed)",
+      "origin": "original",
+      "source_url": null,
+      "source_reference": null,
+      "source_revision": null,
+      "license": "MIT",
+      "distribution_basis": "Repository MIT declaration; independent chain of title not verified",
+      "attribution_required": false,
+      "attribution_path": null,
+      "status": "documented",
+      "evidence": "docs/SKILL_ROUTING_EVALS.md",
+      "last_reviewed": "2026-12-31",
+      "distribution": "included",
+      "notes": "Local stdio routing regression checks and synthetic examples."
     },
     {
       "id": "issue-orchestrator-565-controller",
@@ -202,6 +242,26 @@
       "last_reviewed": "2026-11-06",
       "distribution": "included",
       "notes": "Issue #533. Synthetic and read-only; not proof of first-turn ChatGPT activation, no original tool modification, no user data."
+    },
+    {
+      "id": "qa-604-mcp-paraphrases",
+      "path": "fixtures/mcp_paraphrases.json",
+      "name": "mcp_paraphrases.json",
+      "kind": "test",
+      "author": "Toolkit maintainers (claimed)",
+      "origin": "original",
+      "source_url": null,
+      "source_reference": null,
+      "source_revision": null,
+      "license": "MIT",
+      "distribution_basis": "Repository MIT declaration; independent chain of title not verified",
+      "attribution_required": false,
+      "attribution_path": null,
+      "status": "documented",
+      "evidence": "docs/SKILL_ROUTING_EVALS.md",
+      "last_reviewed": "2026-12-31",
+      "distribution": "included",
+      "notes": "Local stdio routing regression checks and synthetic examples."
     },
     {
       "id": "chatgpt-533-route-fixture",
@@ -6260,10 +6320,10 @@
       "attribution_path": null,
       "status": "documented",
       "evidence": "docs/PUBLICATION_POLICY.md",
-      "last_reviewed": "2026-10-21",
+      "last_reviewed": "2027-01-01",
       "distribution": "included",
       "distribution_basis": "New SVG drawn specifically for this repository; no third-party art incorporated; permission to publish subject to owner visual and release review",
-      "notes": "Visual candidate from PR #178; not part of previously owner-approved assets/branding/ PNG snapshots. Do not treat draft review as final release approval."
+      "notes": "Updated README diagram showing code, instructions and verification. Original SVG for documentation only. Approved PNG snapshots under assets/branding/ are unchanged. Release approval is separate."
     },
     {
       "id": "asset-docs-visuals-social-preview-proposal-svg",
@@ -6280,10 +6340,10 @@
       "attribution_path": null,
       "status": "documented",
       "evidence": "docs/PUBLICATION_POLICY.md",
-      "last_reviewed": "2026-10-21",
+      "last_reviewed": "2027-01-01",
       "distribution": "included",
-      "distribution_basis": "New SVG composed for the Toolkit presentation; no imported third-party image; owner publication review pending",
-      "notes": "Draft visual proposal only. Does not update GitHub repository social preview settings or protected social-preview.png."
+      "distribution_basis": "Original SVG for the Toolkit repository. No third-party artwork. Separate review applies to release artifacts.",
+      "notes": "Source for the 1280 x 640 repository card. GitHub settings use a separate PNG export. The protected assets/branding/social-preview.png snapshot is unchanged."
     },
     {
       "id": "documentation-docs-windows-publishing-md",
@@ -13428,6 +13488,26 @@
       "notes": "Synthetic offline QA checks and negative path scenarios. No real YFC/Hermes/Second Brain test execution."
     },
     {
+      "id": "qa-603-tests-test-qa-change-impact-junit-py",
+      "path": "tests/test_qa_change_impact_junit.py",
+      "name": "test_qa_change_impact_junit.py",
+      "kind": "test",
+      "author": "Toolkit maintainers (claimed)",
+      "origin": "original",
+      "source_url": null,
+      "source_reference": null,
+      "source_revision": null,
+      "license": "MIT",
+      "distribution_basis": "Repository MIT declaration; independent chain of title not verified",
+      "attribution_required": false,
+      "attribution_path": null,
+      "status": "documented",
+      "evidence": "docs/QA_CHANGE_IMPACT.md",
+      "last_reviewed": "2026-12-31",
+      "distribution": "included",
+      "notes": "Synthetic JUnit fixtures and an optional isolated pytest example."
+    },
+    {
       "id": "qa-191-tests-test-qa-diff-signals-py",
       "path": "tests/test_qa_diff_signals.py",
       "name": "test_qa_diff_signals.py",
@@ -13746,6 +13826,26 @@
       "last_reviewed": "2026-10-25",
       "distribution": "included",
       "notes": "No third-party runtime, raw transcript, auto hook, paid model or client installation; source-only Git metadata checkpoint."
+    },
+    {
+      "id": "setup-guides-tests-test-setup-guides-py",
+      "path": "tests/test_setup_guides.py",
+      "name": "test_setup_guides.py",
+      "kind": "test",
+      "author": "Toolkit maintainers (AI-assisted, claimed)",
+      "origin": "original",
+      "source_url": null,
+      "source_reference": null,
+      "source_revision": null,
+      "license": "MIT",
+      "distribution_basis": "Repository MIT declaration. Chain of title not independently verified.",
+      "attribution_required": false,
+      "attribution_path": null,
+      "status": "documented",
+      "evidence": "tests/test_setup_guides.py",
+      "last_reviewed": "2027-01-01",
+      "distribution": "included",
+      "notes": "Original offline regression checks for #627 and #628. Uses local MCP tools, temporary project configurations and source manifests to check both languages."
     },
     {
       "id": "skill-candidate-review-tests-test-skill-candidate-review-py",
@@ -16843,6 +16943,22 @@
         "extensions/qa/skills/test-management/references/FIELD_GUIDE.md": "06f49aa4c46503a6fcd5bb72a87fac5fbb84300f2d408460cf4fc3934cb5085c",
         "extensions/qa/skills/test-review/references/FIELD_GUIDE.md": "8321c19d8af199abaf11833ec9fdac7b0b7b428b9e37ebd505403ad8016f2101",
         "extensions/qa/skills/test-strategy/references/FIELD_GUIDE.md": "4ad05473689b4741840d362df7035d4cbe223021e2014026564e49235136da9d"
+      }
+    },
+    {
+      "parent_review_id": "ID1337",
+      "reported_at": "2026-12-31",
+      "scope_issue": "#602, #603",
+      "source": "owner_reported",
+      "review_outcomes": "permitted",
+      "scope_description": "The owner confirmed updates and distribution of these two change-impact-analysis files for Package 4 only. Merge and release remain separate decisions.",
+      "approved_files": {
+        "extensions/qa/skills/change-impact-analysis/SKILL.md": "209e6aa04280a07bdb29e938df7ae79aa3e416befb946975b372c86280c80a1f",
+        "extensions/qa/skills/change-impact-analysis/references/FIELD_GUIDE.md": "eec1d41d22f7655a44762a6eb6b599c9df4627eb459824e682a1a9db984af6e8"
+      },
+      "supersedes_files": {
+        "extensions/qa/skills/change-impact-analysis/SKILL.md": "94ea13c5fc5b5d0b1088160beba571f068d84515f35488c28132c216641e43ef",
+        "extensions/qa/skills/change-impact-analysis/references/FIELD_GUIDE.md": "d9b093f3db31578e3fdbc9989467bf60c82d7e39bb59e54441c12e329e61cc5f"
       }
     }
   ],

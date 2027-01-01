@@ -56,7 +56,7 @@
     {
       "source": "docs/CLIENT_CAPABILITIES.md",
       "translation": "docs/ru/CLIENT_CAPABILITIES.md",
-      "source_sha256": "0bb994913cbddcd5b13919ab28c769fa5f4eb5fb1f6af32b04f35de8225a57bf"
+      "source_sha256": "dd3c635b8a181d795bed97950c78d663e69c63453f7b066d947d6c3c040c34b2"
     },
     {
       "source": "docs/CLIENT_COMPATIBILITY.md",
@@ -131,7 +131,7 @@
     {
       "source": "docs/GITHUB_SETUP.md",
       "translation": "docs/ru/GITHUB_SETUP.md",
-      "source_sha256": "3baff265039a99a7440ad8b45508246ee2c356028bc6e5b97345592e5aae03c9"
+      "source_sha256": "61acacf9e99a877cc7078c3dcd0ac84c66e946da19b8be489591d6736d570a54"
     },
     {
       "source": "docs/GLOSSARY.md",
@@ -187,7 +187,7 @@
     {
       "source": "docs/MCP_INSTALL.md",
       "translation": "docs/ru/MCP_INSTALL.md",
-      "source_sha256": "2f70c6ce1ece286e5bc2526c662ca904efb0ed0f20f57bb923bd0e01d9c6f3da"
+      "source_sha256": "a0824b3034ea3c60c6af554c2d9937237d30e0dc541f624dd2021d7e461ab6b5"
     },
     {
       "source": "docs/MCP_SECURITY_SCAN.md",
@@ -203,6 +203,11 @@
       "source": "docs/OBSERVABILITY_SRE.md",
       "translation": "docs/ru/OBSERVABILITY_SRE.md",
       "source_sha256": "7f879c0245a712d4f262eb7cae07079e389efa083417ca05728cdeb087a7a556"
+    },
+    {
+      "source": "docs/ONE_COMMAND_SETUP.md",
+      "translation": "docs/ru/ONE_COMMAND_SETUP.md",
+      "source_sha256": "e08636015b4835f9a9f8f5168956fb7d7a179c6d99903b548155fdb3854cbb74"
     },
     {
       "source": "docs/ORCHESTRATION_PILOT.md",
@@ -233,7 +238,7 @@
     {
       "source": "docs/PROFILE_BENEFIT_EVAL.md",
       "translation": "docs/ru/PROFILE_BENEFIT_EVAL.md",
-      "source_sha256": "786619920b3b60ccf380b625ca73b5fbb04fa08e5d61133e7bca4fb4c6827693"
+      "source_sha256": "da56ac698480e880705e0359545057146ebc3a5f91430417287bfb21e14ca1b8"
     },
     {
       "source": "docs/PROFILE_CONTEXT_AUDIT.md",
@@ -278,7 +283,7 @@
     {
       "source": "docs/QA_CHANGE_IMPACT.md",
       "translation": "docs/ru/QA_CHANGE_IMPACT.md",
-      "source_sha256": "ab2b557b493149a758d6b6fddd5c728afc5d9468922e064da858a4e441ae40fc"
+      "source_sha256": "a8fb75a7efa2edf41c728290880f3681cc7c323bfdbe13ca9a0bbea096041d57"
     },
     {
       "source": "docs/QA_PORTABILITY.md",
@@ -318,7 +323,7 @@
     {
       "source": "docs/ROADMAP.md",
       "translation": "docs/ru/ROADMAP.md",
-      "source_sha256": "a5a10578054429de1214fbd0c58933d47ef387d31c8489f0b352645619215fba"
+      "source_sha256": "c43a14fd82a5e7cc69ee3e4cf782fc77948cc896896024e8ca320c391d701261"
     },
     {
       "source": "docs/SECURITY_DEVSECOPS.md",
@@ -353,7 +358,7 @@
     {
       "source": "docs/SKILL_ROUTING_EVALS.md",
       "translation": "docs/ru/SKILL_ROUTING_EVALS.md",
-      "source_sha256": "e8a75474d4b27f35d8cfe2a21ceaf7f55fa9e868ebdd3339d1f9a4f2c3012cdc"
+      "source_sha256": "3b86af0ec7dde5c5afca684f56ca782f3a738748b687055d45d19eba84f46f65"
     },
     {
       "source": "docs/SKILLS_CATALOG.md",
