@@ -874,6 +874,8 @@ class Toolkit:
                 errors.append({'name': name, 'error_type': type(exc).__name__})
 
         lower = task.casefold()
+        if routing['profile'] == 'observability-sre' and decision['excluded_clauses']:
+            lower = _split_explicit_prohibitions(task)[0].casefold()
         profiles = routing['profiles']
         if routing['review_only']:
             role = 'reviewer'
@@ -882,6 +884,11 @@ class Toolkit:
         elif not CODE_CHANGE.search(lower) and ('review' in lower or 'ревью' in lower or 'проверка кода' in lower):
             role = 'reviewer'
         elif routing['profile'].startswith('qa-'):
+            role = 'qa-verifier'
+        elif (routing['profile'] == 'observability-sre'
+              and re.search(r'\b(?:почему|разбери|разберись|диагностируй|why|investigate|diagnose)\b', lower)
+              and not CODE_CHANGE.search(lower) and not has_build_intent(lower)):
+            # An investigation needs reproduction and evidence, not instructions to edit.
             role = 'qa-verifier'
         elif routing['profile'] == 'research':
             role = 'researcher'

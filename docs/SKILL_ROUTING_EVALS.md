@@ -128,7 +128,7 @@ A profile groups skills. The first entry in `priority_skills` recommends what to
 | “Освежи оформление формы” | A redesign proposal uses `ui-orchestra` and `audit-proposal`. Implementation waits for visual approval. |
 | “CI is red” or “Сборка упала” | The failure describes CI or a build. A red button alone supplies no CI signal. |
 | “A second look at this PR, no edits” | `general` with `review_only`, reviewer and `code-review` first. An explicit request to implement changes is a different task. |
-| “Сервис перестал отвечать” or “The endpoint is unreachable” | `observability-sre` for availability. Keyboard access and WCAG remain accessibility checks. |
+| “Почему сервис перестал отвечать?” or “Why is the endpoint unreachable?” | `observability-sre` for availability. Personal suggests `qa-verifier` for an explicit investigation without a change request. Keyboard access and WCAG remain accessibility checks. |
 
 These are bounded phrases. A request for a second opinion without an object may need clarification. Split unrelated actions into stages and inspect `explain=true` when the object or scope is unclear.
 

@@ -211,6 +211,20 @@ class ToolkitMcpTests(unittest.TestCase):
             with self.subTest(task=task):
                 self.assertNotEqual("observability-sre", tk.route(task)["profile"])
 
+    def test_incident_questions_do_not_load_implementation_instructions(self):
+        tk = mcp._stage_adapter().Toolkit(ROOT)
+        for task in ("Почему сервис перестал отвечать?", "Why has the service stopped responding?",
+                     "Разбери недоступность API", "Investigate the delayed alert",
+                     "Diagnose the outage, do not fix the code"):
+            with self.subTest(task=task):
+                prepared = tk.prepare_task(task, existing_skills=[], existing_roles=[])
+                self.assertEqual("observability-sre", prepared["primary_profile"])
+                self.assertEqual(["qa-verifier"], [r["name"] for r in prepared["loaded_roles"]])
+                self.assertNotIn("implementation", prepared["skills_to_consult"])
+        for task in ("Добавь мониторинг", "Investigate the outage and fix the bug"):
+            with self.subTest(task=task):
+                self.assertEqual("implementer", tk.prepare_task(task)["role_to_consult"])
+
     def test_flakiness_can_justify_triage_without_a_visual_phase(self):
         tk = mcp._stage_adapter().Toolkit(ROOT)
         for task in ("Investigate flaky UI tests for checkout", "Investigate flaky Playwright tests"):
