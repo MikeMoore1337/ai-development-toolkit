@@ -71,7 +71,7 @@ MikeMoore1337/ai-development-toolkit
 - **Клиенты** — [плагин ChatGPT](integrations/chatgpt-plugin/README.ru.md) · [MCP для Codex](integrations/personal-mcp/README.ru.md) · [плагин Cursor](integrations/cursor-plugin/README.ru.md) · [DeepSeek Chat](integrations/deepseek-chat/README.ru.md) · [DeepSeek Harness](integrations/deepseek-harness/README.ru.md).
 - **Настройка** — [Windows, Linux и macOS](docs/ru/INTEGRATIONS.md) · [Инструкции для ИИ-агента](AGENT_START.ru.md).
 - **Локальный анализ кода** — [Graphify](docs/ru/GRAPHIFY.md) подключается по желанию и работает без внешних API.
-- **Эксперименты** — [Issue Orchestrator](docs/ISSUE_ORCHESTRATOR.md) обрабатывает задачи GitHub по одной без фонового запуска моделей. Для [оценки навыков](docs/ru/SKILL_EVALS.md) и [испытаний с агентами](docs/ru/REAL_AGENT_PILOT.md) нужно отдельное решение о запуске.
+- **[Эксперименты](docs/ru/CLIENT_CAPABILITIES.md#поддержка-экспериментальных-функций)** — [ручная очередь Issue Orchestrator](docs/ISSUE_ORCHESTRATOR.md) обрабатывает по одной задаче в активной сессии. Для [оценки навыков](docs/ru/SKILL_EVALS.md) и [испытаний с агентами](docs/ru/REAL_AGENT_PILOT.md) нужно отдельное решение о запуске.
 
 ## Локальный MCP для ИИ-агентов
 
