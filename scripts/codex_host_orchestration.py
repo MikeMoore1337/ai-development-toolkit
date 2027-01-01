@@ -85,6 +85,40 @@ def _manual_included_quota_guard(
             ))):
         raise HostOrchestrationError("OWNER_INCLUDED_QUOTA_GUARD_DENIED")
 
+
+def _review_prefix(target: dict | None) -> str:
+    if target is None:
+        return REVIEW_PREFIX
+    return (REVIEW_PREFIX + f"Review exactly {target['repository']}@{target['head_sha']}.\n"
+            "Return one JSON object with repository, head_sha, verdict (NO_FINDINGS or "
+            "CHANGES_REQUESTED) and a nonempty summary of the checks and findings. "
+            "If the target cannot be verified, report that limitation instead.\n")
+
+
+def _unique_fields(pairs: list) -> dict:
+    fields = dict(pairs)
+    if len(fields) != len(pairs):
+        raise ValueError("DUPLICATE_REVIEW_FIELD")
+    return fields
+
+
+def _revision_review(target: dict | None, current: dict | None, completed: str) -> dict:
+    """Compare caller-supplied evidence. Never grant approval or persist reviewer text."""
+    unknown = {"status": "NOT_VERIFIED", "approval": "NOT_GRANTED"}
+    if target is None or current != target or not completed or len(completed) > 16000:
+        return unknown
+    try:
+        result = json.loads(completed, object_pairs_hook=_unique_fields)
+    except (ValueError, RecursionError):
+        return unknown
+    if (not isinstance(result, dict) or set(result) != {"repository", "head_sha", "verdict", "summary"}
+            or any(result[key] != value for key, value in target.items())
+            or result["verdict"] not in ("NO_FINDINGS", "CHANGES_REQUESTED")
+            or not isinstance(result["summary"], str) or not result["summary"].strip()):
+        return unknown
+    return {"status": "CALLER_TARGET_MATCHED", "verdict": result["verdict"], "approval": "NOT_GRANTED"}
+
+
 def prepare(
     request: dict, consent: dict, target_model: str, state: dict,
     client_snapshot: dict, context: str, *, confirmed_for_this_call: bool,
@@ -127,7 +161,7 @@ def prepare(
     if type(confirmed_for_this_call) is not bool or not isinstance(context, str) or not context.strip() or len(context) > 16000:
         raise HostOrchestrationError("INVALID_CONTEXT_OR_CONFIRMATION")
     if same_model_review:
-        context = REVIEW_PREFIX + context
+        context = _review_prefix(consent.get("review_target")) + context
         if len(context) > 16000:
             raise HostOrchestrationError("INVALID_CONTEXT_OR_CONFIRMATION")
     if request["delegation"] != "VERIFIED":
@@ -174,12 +208,14 @@ def prepare(
         plan["native_runtime"] = "V2"
     if same_model_review:
         plan["purpose"] = consent["purpose"]
+        if "review_target" in consent:
+            plan["review_target"] = dict(consent["review_target"])
     plan["plan_fingerprint"] = _digest(plan)
     return plan
 
 
 def review(plan: dict, spawn_response: dict, wait_response: dict,
-           *, host_claimed_one_shot_lease: bool = False) -> dict:
+           *, host_claimed_one_shot_lease: bool = False, current_review_target: dict | None = None) -> dict:
     """Validate one host-supplied V1/V2 spawn and completion snapshot.
 
     V2's wait_agent returns mailbox metadata, NOT completion content.
@@ -200,6 +236,14 @@ def review(plan: dict, spawn_response: dict, wait_response: dict,
     same_model_review = plan.get("primary_model") == plan.get("requested_model")
     if same_model_review:
         base_fields.add("purpose")
+        if "review_target" in plan:
+            base_fields.add("review_target")
+            try:
+                _adapter()._advisor().validate_review_target(plan["review_target"])
+            except ValueError as exc:
+                raise HostOrchestrationError("INVALID_REVIEW_TARGET") from exc
+    elif current_review_target is not None:
+        raise HostOrchestrationError("UNEXPECTED_REVIEW_TARGET")
     if set(plan) != (base_fields | ({"native_runtime"} if v2 else set())):
         raise HostOrchestrationError("INVALID_PREFLIGHT_PLAN")
     original = {k: v for k, v in plan.items() if k != "plan_fingerprint"}
@@ -228,12 +272,13 @@ def review(plan: dict, spawn_response: dict, wait_response: dict,
     )
     if not common_valid:
         raise HostOrchestrationError("INVALID_NATIVE_PLAN")
+    prefix = _review_prefix(plan.get("review_target"))
     if same_model_review and not (
             v2 and plan["purpose"] == "INDEPENDENT_REVIEW"
             and plan["mode"] == "RECOMMEND_WITH_CONFIRMATION"
             and plan["expected_extra_calls_after_claim"] == 1
-            and args["message"].startswith(REVIEW_PREFIX)
-            and args["message"][len(REVIEW_PREFIX):].strip()):
+            and args["message"].startswith(prefix)
+            and args["message"][len(prefix):].strip()):
         raise HostOrchestrationError("INVALID_NATIVE_PLAN")
     if v2:
         expected = "adt_review_" + hashlib.sha256(
@@ -321,7 +366,7 @@ def review(plan: dict, spawn_response: dict, wait_response: dict,
                    and isinstance(status["completed"], str)
                    and bool(status["completed"].strip()))
 
-    return {
+    receipt = {
         "status": "HOST_COMPLETED_MODEL_UNVERIFIED" if success else "HOST_RESULT_NOT_CONFIRMED",
         "agent_id": agent_ref, "native_reference_kind": "TASK_NAME" if v2 else "AGENT_UUID",
         "task_id": plan["task_id"], "requested_model": plan["requested_model"],
@@ -333,3 +378,9 @@ def review(plan: dict, spawn_response: dict, wait_response: dict,
         "quality_benefit": "NOT_MEASURED", "quota_cost": "NOT_MEASURED",
         "fallback": "NONE", "retry": "NONE",
     }
+    if same_model_review:
+        receipt["revision_review"] = _revision_review(
+            plan.get("review_target"), current_review_target,
+            status["completed"] if success and host_claimed_one_shot_lease else "",
+        )
+    return receipt

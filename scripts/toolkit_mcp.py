@@ -162,6 +162,7 @@ def _tool_defs() -> list[dict]:
          "inputSchema": {"type": "object", "properties": {
              "plan": {"type": "object"}, "spawn_response": {"type": "object"},
              "wait_response": {"type": "object"},
+             "current_review_target": {"type": "object"},
              "host_claimed_one_shot_lease": {"type": "boolean"}},
              "required": ["plan", "spawn_response", "wait_response"],
              "additionalProperties": False},
@@ -540,7 +541,7 @@ def invoke(tool: str, args: dict) -> dict:
                         "client_snapshot", "context", "confirmed_for_this_call"}
         else:
             expected = {"plan", "spawn_response", "wait_response"}
-        extra = ({"host_claimed_one_shot_lease"} if tool == "toolkit_codex_review_delegation"
+        extra = ({"host_claimed_one_shot_lease", "current_review_target"} if tool == "toolkit_codex_review_delegation"
                  else {"native_runtime", "subscription_guard"})
         if not expected <= set(args) or set(args) - expected - extra:
             raise ValueError("Invalid Codex orchestration arguments")
@@ -552,6 +553,7 @@ def invoke(tool: str, args: dict) -> dict:
                                     native_runtime=args.get("native_runtime", "V1"),
                                     subscription_guard=args.get("subscription_guard"))
         return contract.review(args["plan"], args["spawn_response"], args["wait_response"],
+                               current_review_target=args.get("current_review_target"),
                                host_claimed_one_shot_lease=args.get("host_claimed_one_shot_lease", False))
     if tool == "toolkit_preflight_parallel_plan":
         if set(args) not in ({"plan"}, {"plan", "project"}):

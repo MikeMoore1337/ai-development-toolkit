@@ -234,6 +234,25 @@ The review consumes one extra call. It does not change the primary model.
 `SINGLE_MODEL`, automatic selection, generic dispatch and V1 do not accept
 this exception. A declared purpose alone grants no permission.
 
+With only the current model in the inventory the advisor still recommends
+`SINGLE_MODEL`. An explicit one-call approval can use the V2 path above.
+
+For a PR, set `consent.review_target` to an object containing `repository`
+(`owner/name`) and `head_sha` (40 lowercase hex digits) before reservation.
+The fingerprint covers the target and the reviewer instructions. Recheck
+the target before spawn. A task outside Git can omit it.
+
+The reviewer returns one JSON object with the same two fields, a `verdict`
+of `NO_FINDINGS` or `CHANGES_REQUESTED`, and a nonempty `summary` of the
+checks and findings. Independently refresh the PR from the host and pass
+its repository and head as `current_review_target` to
+`toolkit_codex_review_delegation`. Do not copy these from the response.
+With a claimed lease and matching evidence, `revision_review.status` is
+`CALLER_TARGET_MATCHED`. Missing, stale or malformed evidence leaves it
+`NOT_VERIFIED` even if the call completed. Neither status grants approval.
+The host must assess the findings. The one-shot receipt records technical
+completion only, without the review text. Never retry a consumed lease.
+
 ## Approved native delegation for V1/V2
 
 An advisor choice does not execute a model. Native consultation requires

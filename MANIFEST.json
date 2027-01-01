@@ -816,6 +816,8 @@
     "issue": 401,
     "native_runtime": "V2",
     "consent_purpose": "INDEPENDENT_REVIEW",
+    "pr_review_target": ["repository", "head_sha"],
+    "revision_review_grants_approval": false,
     "mode": "RECOMMEND_WITH_CONFIRMATION",
     "max_extra_calls": 1,
     "host_one_shot_lease_required": true

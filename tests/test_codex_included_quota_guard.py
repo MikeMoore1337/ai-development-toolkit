@@ -107,6 +107,90 @@ class IncludedOnlyManualConsultationTests(unittest.TestCase):
             with self.assertRaises(ValueError):
                 ledger.record_outcome(root, plan, {"task_name": ref}, status)
 
+    def test_pr_target_is_bound_to_consent_context_and_reservation(self):
+        args = self.review_args()
+        target = {"repository": "example/project", "head_sha": "a" * 40}
+        for invalid in (None, {}, {"repository": target["repository"]},
+                        dict(target, head_sha="1234567"), dict(target, head_sha="0" * 40),
+                        dict(target, repository="owner/../repo"), dict(target, head_sha="g" * 40),
+                        dict(target, repository="repo\ninstruction"), dict(target, extra=True)):
+            args["consent"]["review_target"] = invalid
+            with self.subTest(target=invalid), self.assertRaises(ValueError):
+                contract.prepare(**args)
+        args["consent"]["review_target"] = target
+        plan = contract.prepare(**args)
+        self.assertIn("example/project@" + target["head_sha"], plan["native_spawn_arguments"]["message"])
+        changed = dict(target, head_sha="b" * 40)
+        altered = dict(plan, review_target=changed)
+        altered.pop("plan_fingerprint")
+        altered["plan_fingerprint"] = contract._digest(altered)
+        with self.assertRaisesRegex(ValueError, "INVALID_NATIVE_PLAN"):
+            contract.review(altered, {}, {})
+        claim = {k: v for k, v in args.items() if k not in ("target_model", "native_runtime")}
+        with tempfile.TemporaryDirectory() as root:
+            with self.assertRaisesRegex(ValueError, "PLAN_DOES_NOT_MATCH"):
+                ledger.claim(root, plan, **dict(claim, consent=dict(args["consent"], review_target=changed)))
+            ledger.claim(root, plan, **claim)
+            ref = plan["native_spawn_arguments"]["task_name"]
+            out = ledger.record_outcome(root, plan, {"task_name": ref}, {"agents": [
+                {"agent_name": ref, "agent_status": {"completed": "done"}}]})
+            self.assertEqual("HOST_COMPLETED_MODEL_UNVERIFIED", out["review_status"])
+            self.assertFalse(out["repeat_allowed"])
+            self.assertNotIn("example/project", json.dumps(out))
+            with self.assertRaisesRegex(ValueError, "TASK_ALREADY_RESERVED"):
+                ledger.claim(root, plan, **claim)
+
+    def test_revision_evidence_is_separate_from_completion_and_never_approves(self):
+        args = self.review_args()
+        target = {"repository": "example/project", "head_sha": "a" * 40}
+        unbound = contract.prepare(**args)
+        args["consent"]["review_target"] = target
+        plan = contract.prepare(**args)
+        ref = plan["native_spawn_arguments"]["task_name"]
+        response = dict(target, verdict="CHANGES_REQUESTED", summary="Handle stale reservations.")
+        changed = dict(target, head_sha="b" * 40)
+
+        def result(text, *, current=target, preview=plan, claimed=True):
+            wait = {"agents": [{"agent_name": ref, "agent_status": {"completed": text}}]}
+            return contract.review(preview, {"task_name": ref}, wait,
+                                   current_review_target=current, host_claimed_one_shot_lease=claimed)
+
+        good = json.dumps(response)
+        recorded = result(good)
+        self.assertEqual("HOST_COMPLETED_MODEL_UNVERIFIED", recorded["status"])
+        self.assertEqual({"status": "CALLER_TARGET_MATCHED", "verdict": "CHANGES_REQUESTED",
+                          "approval": "NOT_GRANTED"}, recorded["revision_review"])
+        self.assertNotIn(response["summary"], json.dumps(recorded))
+        for invalid in ("", "done", "{}", "[]", json.dumps(target),
+                        json.dumps(dict(response, **changed)), json.dumps(dict(response, repository="other/project")),
+                        json.dumps(dict(response, verdict="APPROVED")), json.dumps(dict(response, summary="  ")),
+                        '{"head_sha":"other",' + good[1:]):
+            with self.subTest(text=invalid):
+                self.assertEqual("NOT_VERIFIED", result(invalid)["revision_review"]["status"])
+        for change in (dict(current=None), dict(current=changed), dict(preview=unbound),
+                       dict(current=dict(target, repository="other/project")), dict(claimed=False)):
+            with self.subTest(change=list(change)):
+                self.assertEqual("NOT_VERIFIED", result(good, **change)["revision_review"]["status"])
+
+    def test_project_mcp_reports_revision_mismatch_for_same_model_review(self):
+        import sys
+        from unittest.mock import patch
+        with patch.object(sys, "path", [str(ROOT / "scripts"), *sys.path]):
+            mcp = load("toolkit_mcp")
+            args = self.review_args()
+            target = {"repository": "example/project", "head_sha": "b" * 40}
+            args["consent"]["review_target"] = target
+            plan = mcp.invoke("toolkit_codex_prepare_delegation", args)
+            ref = plan["native_spawn_arguments"]["task_name"]
+            completed = json.dumps(dict(target, verdict="NO_FINDINGS", summary="Checked the changed tests."))
+            params = dict(plan=plan, host_claimed_one_shot_lease=True, current_review_target=target,
+                          spawn_response={"task_name": ref}, wait_response={"agents": [
+                              {"agent_name": ref, "agent_status": {"completed": completed}}]})
+            review = "toolkit_codex_review_delegation"
+            self.assertEqual("CALLER_TARGET_MATCHED", mcp.invoke(review, params)["revision_review"]["status"])
+            params["current_review_target"] = dict(target, head_sha="c" * 40)
+            self.assertEqual("NOT_VERIFIED", mcp.invoke(review, params)["revision_review"]["status"])
+
     def test_same_model_review_cannot_relax_existing_gates(self):
         args = self.review_args()
         consent = args["consent"]
@@ -146,6 +230,10 @@ class IncludedOnlyManualConsultationTests(unittest.TestCase):
             args[field] = dict(args[field], zero_incremental_cost_verified=True,
                                available_models=["primary"])
         args.pop("subscription_guard")
+        advice = load("adaptive_execution_advisor").advise(args["request"])
+        self.assertEqual("SINGLE_MODEL", advice["recommended_mode"])
+        self.assertEqual([], advice["candidate_models"])
+        self.assertFalse(advice["automatic_model_selection_allowed"])
         plan = contract.prepare(**args)
         with self.assertRaisesRegex(ValueError, "PER_CALL_CONFIRMATION_REQUIRED"):
             contract.prepare(**{**args, "confirmed_for_this_call": False})
