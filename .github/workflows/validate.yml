@@ -123,6 +123,16 @@ jobs:
         run: python scripts/validate_quality.py
       - name: Check skill selection descriptions with offline lexical fixtures
         run: python scripts/skill_routing_eval.py --strict
+      - name: Verify real MCP routing contracts
+        run: python scripts/verify_mcp_routing.py --mode ${{ matrix.os == 'ubuntu-latest' && matrix.python-version == '3.12' && 'all' || 'required' }} --json "${{ runner.temp }}/routing.json"
+      - name: Preserve routing evidence
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: routing-${{ matrix.os }}-${{ matrix.python-version }}
+          path: ${{ runner.temp }}/routing.json
+          if-no-files-found: error
+          retention-days: 7
       - name: Report untuned holdout routing baseline (diagnostic, not a release gate)
         run: python scripts/skill_routing_eval.py --holdout fixtures/skill_routing_holdout.json
       - name: Report fresh bilingual untuned routing stress diagnostic (no accuracy gate)
@@ -306,6 +316,8 @@ jobs:
       - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7
         with:
           python-version: '3.12'
+      - name: Verify real MCP routing portability
+        run: python scripts/verify_mcp_routing.py --mode required
       - name: Confirm macOS architecture
         run: |
           python -c "import platform,sys; print('SYSTEM=',platform.system(),'ARCH=',platform.machine(),'PY=',sys.version)"
@@ -318,6 +330,7 @@ jobs:
           python -m unittest discover -s tests -p test_skill_manager.py -v
           python -m unittest discover -s tests -p test_adt_cli.py -v
           python -m unittest discover -s tests -p test_platform_guides.py -v
+          python -m unittest discover -s tests -p test_cursor_plugin.py -v
       - name: Validate local Toolkit MCP stdio and safe config on macOS
         # /var links to /private/var on macOS; security guards must stay strict.
         # Restrict disposable test fixtures to the runner's non-linked temp root.

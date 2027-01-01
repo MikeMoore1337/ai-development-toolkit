@@ -7,6 +7,7 @@ import hashlib
 import json
 import os
 from pathlib import Path
+import re
 import shutil
 import subprocess
 import sys
@@ -20,30 +21,55 @@ REUSE_GLOBAL = "reuse-global"
 BUNDLED_MCP = "bundled"
 
 
-def has_global_adt_mcp() -> bool:
-    """Recognize the already registered ADT stdio server, without altering it."""
+def global_adt_mcp() -> tuple[str, Path, Path] | None:
+    """Read the registered Python, server and source without executing the entry."""
     config = Path.home() / ".cursor" / "mcp.json"
     if not config.is_file():
-        return False
+        return None
     reject_links(config)
     try:
         obj = json.loads(config.read_text(encoding="utf-8"))
     except (OSError, ValueError):
-        return False
+        return None
     if not isinstance(obj, dict) or not isinstance(obj.get("mcpServers"), dict):
-        return False
+        return None
     item = obj["mcpServers"].get("ai-development-toolkit")
     if not isinstance(item, dict) or item.get("type", "stdio") != "stdio":
-        return False
-    cmd = str(item.get("command", ""))
-    arguments = item.get("args", [])
-    if not isinstance(arguments, list) or not all(isinstance(arg, str) for arg in arguments):
-        return False
-    if Path(cmd).name.lower() not in {"python", "python.exe", "py", "py.exe"}:
-        return False
-    return "--source" in arguments and any(
-        Path(arg).name.lower() == "adt_mcp.py" for arg in arguments
-    )
+        return None
+    cmd, args = item.get("command"), item.get("args")
+    if not isinstance(cmd, str) or "\0" in cmd:
+        return None
+    name = Path(cmd).name.lower()
+    if not re.fullmatch(r"(?:py|python(?:3(?:\.[0-9]+)?)?)(?:\.exe)?", name):
+        return None
+    if not isinstance(args, list) or len(args) < 3 or not all(
+        isinstance(arg, str) and arg.strip() and "\0" not in arg for arg in args
+    ):
+        return None
+    # Match the stdio invocation, not a mention of ADT in another script or -c.
+    *options, script, flag, source = args
+    if name in {"py", "py.exe"} and options and re.fullmatch(r"-3(?:\.[0-9]+)?", options[0]):
+        options = options[1:]
+    if options[-1:] == ["--"]:
+        options.pop()
+    # -X and -W consume a value, including when preceded by other flags.
+    # Never accept an alternate entry point (-c, -m or a different script).
+    flags = iter(options)
+    for option in flags:
+        if option in {"-X", "-W"}:
+            if next(flags, None) is None:
+                return None
+        elif not re.fullmatch(r"-(?:[bBdEIOPqsSuv]+|[WX].+)", option):
+            return None
+    if script.startswith("-") or Path(script).name.lower() != "adt_mcp.py":
+        return None
+    if flag != "--source" or source.startswith("-"):
+        return None
+    return cmd, Path(script), Path(source)
+
+
+def has_global_adt_mcp() -> bool:
+    return global_adt_mcp() is not None
 
 
 def default_target() -> Path:
@@ -93,7 +119,41 @@ def payload_bytes(source: Path, reuse_global_mcp: bool) -> dict[str, bytes]:
         payload[".cursor-plugin/plugin.json"] = (
             json.dumps(manifest, indent=2, ensure_ascii=False) + "\n"
         ).encode("utf-8")
+    else:
+        # Preserve the selected virtual environment, including symlinks. Only the
+        # managed copy may contain a machine-specific interpreter path.
+        if not sys.executable or not Path(sys.executable).is_absolute():
+            raise ValueError("Run manage.py with a Python interpreter at a known absolute path")
+        config = json.loads(payload["mcp.json"])
+        config["mcpServers"]["adt-personal"]["command"] = sys.executable
+        payload["mcp.json"] = (json.dumps(config, indent=2, ensure_ascii=False) + "\n").encode("utf-8")
     return payload
+
+
+def diagnose_mcp(target: Path, registration: tuple[str, Path, Path] | None) -> dict:
+    """Inspect the selected registration. Never run an interpreter from JSON."""
+    env = os.environ.copy()
+    if registration is not None:
+        command, server, source = registration
+        if not server.is_absolute() or not source.is_absolute():
+            return {"status": "BLOCKED", "reason": "Use absolute server and source paths in ~/.cursor/mcp.json"}
+        env.update(ADT_PERSONAL_MCP=str(server), ADT_TOOLKIT_SOURCE=str(source))
+    else:
+        config = json.loads((target / "mcp.json").read_bytes())
+        command = config["mcpServers"]["adt-personal"]["command"]
+    if not isinstance(command, str) or not shutil.which(command):
+        fix = ("Check the Python command in ~/.cursor/mcp.json" if registration is not None else
+               "Run manage.py update with a working Python, review the plan, then repeat with --apply")
+        return {"status": "BLOCKED", "interpreter_available": False,
+                "reason": "Configured Python is unavailable. " + fix}
+    # Use this manager's interpreter for the read-only file probe, even for
+    # global registrations. Client discovery and execution are separate checks.
+    proc = subprocess.run([sys.executable, str(target / "scripts" / "launch_mcp.py"), "--doctor"],
+                          env=env, capture_output=True, text=True, timeout=20, check=False)
+    result = json.loads(proc.stdout) if proc.returncode == 0 else {
+        "status": "BLOCKED", "reason": proc.stderr.strip()[:350]}
+    result["interpreter_available"] = True
+    return result
 
 
 def inspection(target: Path) -> tuple[str, dict]:
@@ -250,15 +310,16 @@ def main() -> int:
             result = {"status": status, "version": info.get("version"),
                       "mcp_mode": info.get("mcp_mode"), "applied": False}
             if args.action == "doctor":
-                if info.get("mcp_mode") == REUSE_GLOBAL:
-                    result["global_adt_mcp_registered"] = has_global_adt_mcp()
-                if status == "MANAGED_CLEAN":
-                    proc = subprocess.run([sys.executable, str(target / "scripts" / "launch_mcp.py"), "--doctor"],
-                                          capture_output=True, text=True, timeout=20, check=False)
-                    result["mcp"] = json.loads(proc.stdout) if proc.returncode == 0 else {
-                        "status": "BLOCKED", "reason": proc.stderr.strip()[:350]}
-                else:
+                reuse = info.get("mcp_mode") == REUSE_GLOBAL
+                registration = global_adt_mcp() if reuse else None
+                if reuse:
+                    result["global_adt_mcp_registered"] = registration is not None
+                if status != "MANAGED_CLEAN":
                     result["mcp"] = {"status": "NOT_CHECKED"}
+                elif reuse and registration is None:
+                    result["mcp"] = {"status": "BLOCKED", "reason": "Restore the global ADT entry in ~/.cursor/mcp.json"}
+                else:
+                    result["mcp"] = diagnose_mcp(target, registration)
                 result["cursor_skill_discovery"] = "NOT_VERIFIED"
                 result["cursor_mcp_invocation"] = "NOT_VERIFIED"
         print(json.dumps(result, ensure_ascii=False, sort_keys=True))

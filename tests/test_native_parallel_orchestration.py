@@ -36,6 +36,20 @@ def candidate():
     }
 
 
+def git_responses(root, common, listing):
+    outputs = iter((root.as_posix().encode(), common.as_posix().encode(), BASE_SHA.encode(),
+                    b"", listing, f"{BASE_SHA} refs/heads/main".encode()))
+
+    def respond(cmd, **kwargs):
+        data = next(outputs)
+        # A text-mode caller without an explicit encoding uses the Windows locale here.
+        if kwargs.get("text") or kwargs.get("encoding"):
+            data = data.decode(kwargs.get("encoding") or "cp1252")
+        return subprocess.CompletedProcess(cmd, 0, stdout=data)
+
+    return mock.patch.object(oracle.subprocess, "run", side_effect=respond)
+
+
 class ParallelPlanTests(unittest.TestCase):
     def test_independent_disjoint_tasks_are_only_static_preflight(self):
         self.assertEqual([], oracle.validate_parallel_plan(candidate()))
@@ -142,6 +156,7 @@ class ParallelPlanTests(unittest.TestCase):
                 for tree in (root, parent / "other", parent / "reserved" / "child")
             )
             for path, issue in (
+                ("other", "WORKTREE_ALREADY_REGISTERED"),
                 ("source/new", "WORKTREE_COLLISION"),
                 ("OTHER/new", "WORKTREE_COLLISION"),
                 ("reserved", "WORKTREE_COLLISION"),
@@ -151,16 +166,47 @@ class ParallelPlanTests(unittest.TestCase):
                 with self.subTest(path=path):
                     plan = candidate()
                     plan["tasks"][0]["worktree"] = path
-                    responses = (str(root), ".git", BASE_SHA, "", listing,
-                                 f"{BASE_SHA} refs/heads/main")
-                    with mock.patch.object(oracle.subprocess, "run", side_effect=[
-                        subprocess.CompletedProcess([], 0, stdout=value.encode()) for value in responses
-                    ]):
+                    with git_responses(root, Path(".git"), listing.encode()):
                         errors = oracle.validate_parallel_plan(
                             plan, git_root=parent / "alias" / ".." / "source")
                     self.assertEqual([issue] if issue else [], errors)
             self.assertEqual(b"keep", marker.read_bytes())
             self.assertFalse((root / "new").exists())
+
+            import toolkit_mcp
+            plan = candidate()
+            plan["tasks"][0]["worktree"] = "source/new"
+            with git_responses(root, Path(".git"), listing.encode()):
+                result = toolkit_mcp.invoke("toolkit_preflight_parallel_plan",
+                                            {"plan": plan, "project": str(root)})
+            self.assertEqual("REJECTED", result["status"])
+            self.assertEqual(["WORKTREE_COLLISION"], result["issues"])
+            self.assertEqual("NOT_GRANTED", result["authorization"])
+            self.assertEqual("NOT_RUN", result["worktree_write"])
+            self.assertFalse((root / "new").exists())
+            with mock.patch.object(oracle.subprocess, "run", side_effect=FileNotFoundError):
+                self.assertEqual(["GIT_STATE_UNAVAILABLE"], oracle.validate_parallel_plan(plan, git_root=root))
+
+    @unittest.skipUnless(os.name == "nt", "Windows junction test")
+    def test_junction_inside_candidate_is_rejected_before_resolving(self):
+        with tempfile.TemporaryDirectory() as temp:
+            parent = Path(temp).resolve()
+            root = parent / "source"
+            (root / ".git").mkdir(parents=True)
+            link = parent / "junction"
+            created = subprocess.run(["cmd.exe", "/d", "/c", "mklink", "/J", str(link), str(root)],
+                                     capture_output=True, timeout=10)
+            if created.returncode:
+                self.skipTest("Junction creation unavailable")
+            try:
+                plan = candidate()
+                plan["tasks"][0]["worktree"] = "junction/missing"
+                listing = f"worktree {root.as_posix()}\nHEAD {BASE_SHA}\ndetached\n".encode()
+                with git_responses(root, Path(".git"), listing):
+                    self.assertEqual(["WORKTREE_PATH_LINKED"], oracle.validate_parallel_plan(plan, git_root=root))
+                self.assertFalse((root / "missing").exists())
+            finally:
+                link.rmdir()
 
     def test_git_output_encoding_and_separate_metadata_layouts(self):
         with tempfile.TemporaryDirectory() as temp:
@@ -171,6 +217,7 @@ class ParallelPlanTests(unittest.TestCase):
             (root / ".git").write_text(f"gitdir: {common.as_posix()}\n", encoding="utf-8")
             for registered, proposal, expected in (
                 (b"caf\xc3\xa9", "caf\u00e9/child", ["WORKTREE_COLLISION"]),
+                (b"cafe\xcc\x81", "CAF\u00c9/child", ["WORKTREE_COLLISION"]),
                 (b"bad\xff", "other", ["GIT_STATE_UNAVAILABLE"]),
                 (b"admin", "source/child", ["WORKTREE_COLLISION"]),
                 (b"source", "admin/child", ["WORKTREE_COLLISION"]),
@@ -181,17 +228,7 @@ class ParallelPlanTests(unittest.TestCase):
                     plan["tasks"][0]["worktree"] = proposal
                     listing = (b"worktree " + parent.as_posix().encode() + b"/" + registered
                                + b"\nHEAD " + BASE_SHA.encode() + b"\ndetached\n")
-                    responses = iter((root.as_posix().encode(), common.as_posix().encode(),
-                                      BASE_SHA.encode(), b"", listing, b""))
-
-                    def respond(cmd, **kwargs):
-                        data = next(responses)
-                        # Model a Windows locale only if the caller relies on implicit decoding.
-                        if kwargs.get("text") or kwargs.get("encoding"):
-                            data = data.decode(kwargs.get("encoding") or "cp1252")
-                        return subprocess.CompletedProcess(cmd, 0, stdout=data)
-
-                    with mock.patch.object(oracle.subprocess, "run", side_effect=respond):
+                    with git_responses(root, common, listing):
                         self.assertEqual(expected, oracle.validate_parallel_plan(plan, git_root=root))
                     self.assertFalse((parent / proposal).exists())
 
@@ -391,6 +428,18 @@ class SyntheticWorktreeTests(unittest.TestCase):
         self.assertEqual("STATIC_PLAN_VALIDATED", response["status"])
         self.assertEqual("READ_ONLY_CHECKED", response["git_state"])
         self.assertEqual("NOT_RUN", response["worktree_write"])
+        self.plan["tasks"][0]["worktree"] = "original/child"
+        rejected = toolkit_mcp.invoke("toolkit_preflight_parallel_plan",
+                                      {"plan": self.plan, "project": str(self.repo)})
+        self.assertEqual(["WORKTREE_COLLISION"], rejected["issues"])
+        plan_file = self.parent / "plan.json"
+        plan_file.write_text(json.dumps(self.plan), encoding="utf-8")
+        check = subprocess.run([sys.executable, str(ROOT / "scripts/validate_feature_orchestra.py"),
+                                "--parallel-plan", str(plan_file), "--git-root", str(self.repo)],
+                               capture_output=True, text=True, timeout=20)
+        self.assertEqual(1, check.returncode)
+        self.assertIn("WORKTREE_COLLISION", check.stdout + check.stderr)
+        self.assertFalse((self.repo / "child").exists())
         self.assertEqual(before, self.git(self.repo, "worktree", "list", "--porcelain").stdout)
         self.assertEqual(old_head, self.git(self.repo, "rev-parse", "HEAD").stdout)
 

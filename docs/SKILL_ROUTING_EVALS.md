@@ -60,7 +60,7 @@ Manually curated Russian lexical hints live in [skill_routing_aliases.json](../f
 
 The JSON report distinguishes `coverage.catalog_total`, `coverage.curated_targets`, `coverage.uncovered_targets` and positive/negative cases by language in `coverage.languages`. Russian classification based on Cyrillic letters is a heuristic.
 
-The current curated corpus contains **104 target cases** for **all 82 declared skills**, with at least one positive and negative prompt for each target in **both Russian and English**. This is fixture *inventory coverage*, not independently measured semantic accuracy: the regression corpus and lexical alias hints were written together. Other paraphrases and mixed-intent requests are not automatically covered.
+The [curated set](../fixtures/skill_routing_cases.json) contains **120 cases** covering all **98 skills** in the [manifest](../MANIFEST.json). Each skill has positive and negative prompts in both English and Russian, for **480 prompts** in total. These counts measure catalog coverage. Authors developed the prompts and lexical hints together, so accuracy on new phrasings and mixed requests needs separate evaluation.
 
 `client_skill_selection = NOT_OBSERVED` and `client_effectiveness = NOT_TESTED` separate offline lexical fixtures from real Codex/ChatGPT/Claude behavior. Real client testing, independent holdout tasks, and end-to-end effectiveness still require evidence under [#141](https://github.com/MikeMoore1337/ai-development-toolkit/issues/141).
 
@@ -104,7 +104,33 @@ Run `python scripts/skill_routing_eval.py --holdout fixtures/skill_routing_untun
 
 The CLI lexical evaluator and the standalone Personal MCP emit a common, **advisory** `routing_decision` object without sharing a runtime or duplicating the skill inventory. Contract v1 fields: `schema_version`, `intent_mode`, `status`, `primary_profile`, `primary_skills`, `auxiliary_profiles`, `auxiliary_skills`, `excluded_clauses`, `evidence_basis`, `uncertainty`, `client_activation`, `execution`, `installation_performed`, and `project_files_changed`. A null `primary_profile` from lexical routing is intentional, not a missing activation. The MCP preserves its existing `profile` and `skills` response for compatibility; its profile suggestion is heuristic.
 
-`NO_POSITIVE_INTENT` and `INSUFFICIENT_EVIDENCE` are not installation permissions. Bounded prefix prohibitions are filtered before Personal MCP keyword matching. The ChatGPT bundled routing reference documents the same distinctions but is **not** an executable Python adapter, and no single shared routing algorithm is claimed. Runtime L4-L6 and semantic correctness remain NOT_OBSERVED / NOT_TESTED.
+`NO_POSITIVE_INTENT` and `INSUFFICIENT_EVIDENCE` grant no installation permission. The ChatGPT bundled reference documents the same distinctions. Neither that reference nor the CLI runs the MCP router. Runtime L4-L6 and semantic correctness remain NOT_OBSERVED / NOT_TESTED.
+
+### Project and Personal MCP (#596)
+
+With the same full `MANIFEST.json` and no explicit profile, both `toolkit_route_task` endpoints use the [Personal MCP router](../integrations/personal-mcp/adt-personal/mcp/adt_mcp.py) through the existing stage adapter. Compare `profile` and `routing_decision` directly. For example, “Skip SEO audit: check the REST API” selects `backend`. Personal alone accepts an explicit profile. A prohibited profile cannot override the remaining request.
+
+- Project retains `ADVISORY_ONLY`, role hints, `required_setup_policy` and skill objects with `skill`, `score` and `description`. The list now follows the selected profiles and can exceed five entries. Compare `skills[].skill` with Personal’s string list. Read `priority_skills` for the recommended order. Lexical scores and coverage diagnostics do not select profiles.
+- `task` accepts 1–12,000 characters in routing, `toolkit_prepare_stage` and Personal’s `toolkit_prepare_task`. The separate `stage` accepts 1–4,000. Blank input is invalid. Project search and both standalone coverage checks accept 1–500 characters. Longer tasks route in full with `skill_coverage.coverage = NOT_EVALUATED` and Project scores of zero.
+- Explicit prohibitions stay in `excluded_clauses` and apply to later stages even when their goals change. With only a prohibition, `NO_POSITIVE_INTENT` has no primary recommendation. The legacy `general` fallback is not evidence of a match. Only manifest-declared skills are readable. `external_controller` skips Toolkit guidance. Read-only audits and visual approval gates still apply.
+- A prompt request such as “Generate a prompt for UI tests” selects `EXPORT_PROMPT` and `prompt-refinement` throughout preparation. “Use this prompt to build a site” stays in `FULFILL_REQUEST`. Personal returns the same `routing_decision` in `toolkit_prepare_task` before the client acts. A prohibition alone has no actionable task.
+- A PR or diff review sets `review_only` and prioritizes `code-review` within the general profile. The reviewer reports findings without edits. A separate QA request can add test guidance within the default limit of three skills. An explicit fix is an implementation request. Diagnose service outages and delayed alerts separately from WCAG, screen reader and keyboard navigation checks.
+- Checking whether a user can operate a control with the keyboard alone selects `accessibility-qa` and puts `accessibility-testing` first. The shared router recognizes the input method and restrictions on mouse use. A device name, layout or shortcut alone is insufficient evidence.
+- Evaluate `routing_decision.setup_restriction` before using the setup policy. `INSUFFICIENT_EVIDENCE`, `NO_POSITIVE_INTENT` and `USER_OPT_OUT` set `GUIDANCE_ONLY` with no installer or required skills. An explicit valid profile can supply evidence, subject to prohibitions. [Personal MCP setup statuses](../integrations/personal-mcp/README.md#personal-mcp-0114--task-required-setup) describe how the client inventory affects a positive request.
+
+### Conversational requests (#614)
+
+A profile groups skills. The first entry in `priority_skills` recommends what to read first. For example, “Investigate flaky UI tests” can select `qa-ci` with `failure-triage` and `flaky-analysis`. “Review UI tests” selects `qa-ui`. Neither starts a redesign. The original test-review hypothesis accepts only `qa-ui` or `qa-core`, so a useful triage route can still count as a miss.
+
+| Request | What to check |
+|---|---|
+| “Обновишь README по API?” or “Generate API documentation” | The edit targets documentation. “Implement the API described in README” keeps engineering priority. |
+| “Освежи оформление формы” | A redesign proposal uses `ui-orchestra` and `audit-proposal`. Implementation waits for visual approval. |
+| “CI is red” or “Сборка упала” | The failure describes CI or a build. A red button alone supplies no CI signal. |
+| “A second look at this PR, no edits” | `general` with `review_only`, reviewer and `code-review` first. An explicit request to implement changes is a different task. |
+| “Почему сервис перестал отвечать?” or “Why is the endpoint unreachable?” | `observability-sre` for availability. Personal suggests `qa-verifier` for an explicit investigation without a change request. Keyboard access and WCAG remain accessibility checks. |
+
+These are bounded phrases. A request for a second opinion without an object may need clarification. Split unrelated actions into stages and inspect `explain=true` when the object or scope is unclear.
 
 ### Evidence-supported selection vs raw lexical top-k
 
@@ -177,3 +203,23 @@ python -m unittest tests.test_skill_routing_holdout_342 -v
 ```
 
 Record per-language `primary`, `auxiliary`, `abstained`, and `forbidden_selected` separately. Results are offline lexical advice, **not** L4/L5 client invocation, native skill activation, or L6 outcome. Additional client evidence belongs to #343; conditional zero-spend L6 is #344. The original 48-case benchmark from #296 remains unchanged.
+
+## Real MCP regression checks (#604)
+
+After adding a skill or changing selection rules, run this from a trusted Git checkout with Python 3.12+ and Git. Both local adapters use the complete checkout. No installed client, account, model, network service or installation is needed.
+
+```sh
+python scripts/verify_mcp_routing.py --json before.json
+# After editing
+python scripts/verify_mcp_routing.py --compare before.json --json after.json
+```
+
+The default is `--mode all`. Use `required` for approved examples, explicit bans, setup, boundaries and diagnostics contracts, or `diagnostic` for the six lexical fixture sets and bilingual pairs. Each RPC has a configurable `--timeout 30` in seconds (1–120). Unlike skill_routing_eval.py this checks actual stdio tool results. Exit 1 indicates failed cases. Exit 2 covers incomplete runs, protocol, data and preflight failures. A contract or explicit ban still blocks inside diagnostic data.
+
+Schema 1 identifies HEAD, manifest and dataset hashes, adapters, timings and per-case rows keyed by set/ID. Use a clean checkout for revision evidence. Compare differences and errors with the actual profile, mode, stage and ordered priority names on each side. Check changed inputs first. Group and language counts use compared rows for agreement, profile/mode totals for approved expectations and skill totals for any expected label in the first one or three priorities. Zero observations mean no measurement. Lexical skill labels are not profile labels. Agreement does not demonstrate accuracy, client benefit or model performance.
+
+P/R/U retain the Package 2 pairs. N was authored after Package 2. Their hypotheses are diagnostic. Inspect misses by ID, reproduce the query from the fixture, and check setup and follow-up exclusions before attributing a regression. Add bilingual approved examples to GOLD with an explicit oracle and update the inventory tests. For exploratory pairs add a unique ID, both queries and a hypothesis with its rationale. Change approved expectations only with reviewed contract evidence. Never tune against held-out phrases. Refresh provenance and checksums. Roll back the routing workflow steps by PR while retaining lexical and platform checks.
+
+A PR review stays read-only when the request allows zero edits. A separate instruction to edit documentation or redesign the UI retains its own routing and any required visual approval. An outage investigation uses the verification role unless the request also calls for remediation. These roles grant no permission to change a service. For prompt export the verifier checks that the stage reports `NOT_REQUIRED_BY_ROUTER` for visual approval.
+
+For pairs, language follows the fixture column even for mixed text. Older reports assigned `N07en` to Russian, so `--compare` can flag its row hash despite identical input text. Check the dataset digest and compare by ID. The verifier checks the mode, priority, review and visual constraints and the applicable setup evidence. With an empty inventory, the stage must load the primary skill. Personal must load it first and use the reviewer role for read-only code review. A mismatch in these probes counts as a diagnostic miss. A missing observation in a recorded pair contributes to `*_hypothesis_unmeasured` and stays in the denominator. Check skipped IDs and technical failures before interpreting any rate. Repeat the command with a fresh output path and compare all fields except `seconds` on the same revision.

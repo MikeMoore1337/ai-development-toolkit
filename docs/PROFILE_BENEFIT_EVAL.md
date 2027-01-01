@@ -2,7 +2,9 @@
 
 [Русская версия](ru/PROFILE_BENEFIT_EVAL.md) | [Existing evaluator](SKILL_EVALS.md) | [Real-agent zero-spend prohibition](REAL_AGENT_PILOT.md)
 
-## Current result - 24 October 2026
+> [Current support and owner restrictions](CLIENT_CAPABILITIES.md#profile-benefit). **#344 remains on HOLD.** Its proposed eight runs cover four of five profiles and one of two pairs per profile. Never use `--score` for that pilot or pad it to 20 records.
+
+## Offline result on 24 October 2026
 
 **OFFLINE_PROTOCOL_READY**, **L6 benefit NOT_MEASURED**. This is a methodology and real source-file measurement, **not a successful real agent trial**. No model, paid API, Codex CLI, Claude CLI or user project was executed. Case requirements are AI-authored and **not independently human approved**.
 

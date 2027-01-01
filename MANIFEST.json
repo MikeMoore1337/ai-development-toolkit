@@ -802,6 +802,43 @@
     "installation": "HOST_REVIEWED_ON_DEMAND_WITHIN_GRANTED_PERMISSIONS",
     "preference_field": "skills.design_originals"
   },
+  "mcp_routing": {
+    "issue": 596,
+    "verification": {
+      "issue": 604,
+      "command": "python scripts/verify_mcp_routing.py",
+      "report_schema": 1,
+      "paraphrases": "fixtures/mcp_paraphrases.json",
+      "pair_language": "fixture_column",
+      "hypotheses_blocking": false
+    },
+    "decision_schema_version": 1,
+    "diagnostics": {
+      "schema_version": 1,
+      "explanation": "diagnostics.explanation",
+      "doctor_flag": "--explain",
+      "mcp_parameter": "explain",
+      "shared_tools": ["toolkit_route_task", "toolkit_prepare_stage"],
+      "personal_only": ["toolkit_prepare_task"],
+      "environment_only": "toolkit_info"
+    },
+    "prepare_task_decision": "routing_decision",
+    "export_prompt_profile": "prompt-refinement",
+    "review_only_priority": "code-review",
+    "keyboard_only_profile": "accessibility-qa",
+    "setup_statuses": ["GUIDANCE_ONLY", "DISCOVERY_REQUIRED", "INSTALL_MISSING", "VERIFY_TOOLS", "SKIPPED_EXTERNAL_NATIVE"],
+    "setup_restrictions": ["INSUFFICIENT_EVIDENCE", "NO_POSITIVE_INTENT", "USER_OPT_OUT"],
+    "adapter": "integrations/personal-mcp/adt-personal/mcp/adt_mcp.py",
+    "task_max_chars": 12000,
+    "stage_max_chars": 4000,
+    "query_max_chars": 500,
+    "project_skills": "objects",
+    "personal_skills": "strings"
+  },
+  "project_mcp_installation": {
+    "codex_uninstall": "exact_managed_block_only",
+    "preserve_unrelated_toml": true
+  },
   "required_setup_policy": {
     "mode": "INSTALL_MISSING_FOR_CURRENT_TASK",
     "executor": "HOST_CLIENT",
@@ -812,6 +849,16 @@
     "verification": "FILES_THEN_CLIENT_DISCOVERY_THEN_INVOCATION",
     "fallback": "BLOCKED_IF_REQUIRED_SETUP_UNAVAILABLE",
     "reference_only_opt_out": true
+  },
+  "codex_same_model_review": {
+    "issue": 401,
+    "native_runtime": "V2",
+    "consent_purpose": "INDEPENDENT_REVIEW",
+    "pr_review_target": ["repository", "head_sha"],
+    "revision_review_grants_approval": false,
+    "mode": "RECOMMEND_WITH_CONFIRMATION",
+    "max_extra_calls": 1,
+    "host_one_shot_lease_required": true
   },
   "native_parallel_orchestration": {
     "issue": 440,
@@ -829,5 +876,11 @@
       "registration": "adt-project",
       "enabled_tools": ["toolkit_catalog", "toolkit_read_skill", "toolkit_preflight_parallel_plan"]
     }
+  },
+  "qa_change_impact": {
+    "script": "scripts/qa_change_impact.py",
+    "optional_inputs": ["--test-map", "--pytest-collection", "--junit-xml", "--junit-sha"],
+    "executes_tests": false,
+    "guide": "docs/QA_CHANGE_IMPACT.md"
   }
 }
