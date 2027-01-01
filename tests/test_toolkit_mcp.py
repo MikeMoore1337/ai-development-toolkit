@@ -618,6 +618,47 @@ class ToolkitMcpTests(unittest.TestCase):
         self.assertNotIn("mcp_servers.ai-development-toolkit", cfg.read_text())
         self.assertEqual("OWNER_PRIVATE_FIXTURE", (self.project / "AGENTS.md").read_text())
 
+    def test_codex_uninstall_preserves_neighbor_and_rejects_modified_block(self):
+        cfg = self.project / ".codex" / "config.toml"
+        project = str(self.project)
+        mcp.configure(project, "codex", apply=True)
+        block = cfg.read_bytes().lstrip(b"\n")
+        before = b'[mcp_servers.first]\r\ncommand = "before"\r\n# keep before\r\n'
+        tail = b'# keep after\r\n  [mcp_servers.other]\r\n  command = "other"'
+        for newline in (b"\n", b"\r\n"):
+            for gap, suffix in ((b"", tail), (newline, tail), (b"", b"")):
+                with self.subTest(newline=newline, gap=gap, suffix=suffix):
+                    managed = block.replace(b"\n", newline)
+                    if not suffix:
+                        managed = managed.rstrip(b"\r\n")
+                    original = before + gap + managed + suffix
+                    cfg.write_bytes(original)
+                    self.assertEqual("ALREADY_INSTALLED", mcp.configure(project, "codex", apply=False)["action"])
+                    self.assertEqual("REMOVE", mcp.configure(project, "codex", apply=False, remove=True)["action"])
+                    self.assertEqual(original, cfg.read_bytes())
+                    self.assertTrue(mcp.configure(project, "codex", apply=True, remove=True)["applied"])
+                    self.assertEqual(before + gap + suffix, cfg.read_bytes())
+                    self.assertEqual("ALREADY_ABSENT",
+                                     mcp.configure(project, "codex", apply=True, remove=True)["action"])
+                    self.assertEqual(before + gap + suffix, cfg.read_bytes())
+
+    def test_codex_uninstall_refuses_changed_or_ambiguous_entry_without_writing(self):
+        cfg = self.project / ".codex" / "config.toml"
+        project = str(self.project)
+        mcp.configure(project, "codex", apply=True)
+        block = cfg.read_bytes().lstrip(b"\n")
+        for changed in (block + b"enabled = false\n",
+                        block + b"[mcp_servers.ai-development-toolkit.env]\nA = 'b'\n",
+                        block.replace(b"args =", b"args  ="),
+                        block.rstrip() + b" # owner comment\n",
+                        b"example = '''\n" + block + b"'''\n" + block,
+                        b"example = '''\n" + block + b"'''\n" + block.replace(b"args =", b"args  =")):
+            cfg.write_bytes(changed)
+            for apply in (False, True):
+                with self.subTest(changed=changed, apply=apply), self.assertRaises(ValueError):
+                    mcp.configure(project, "codex", apply=apply, remove=True)
+                self.assertEqual(changed, cfg.read_bytes())
+
     def test_claude_merge_existing_servers_refuses_foreign_entry(self):
         cfg = self.project / ".mcp.json"
         existing = {"mcpServers": {"other-provider": {"command": "echo", "args": ["hello"]}}}
