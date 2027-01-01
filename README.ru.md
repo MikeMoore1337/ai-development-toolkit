@@ -1,37 +1,43 @@
-# AI Development Toolkit
+<div align="center">
 
-[English](README.md) · **Русский**
+[![AI Development Toolkit · Навыки, роли и проверка результата](docs/visuals/hero-evidence.svg)](docs/ru/BEGINNER_START.md)
+
+**AI Development Toolkit** помогает дать агенту конкретную задачу, выбрать нужные инструкции и проверить изменения в коде.
+
+[English](README.md) · **Русский** · [Сайт](https://adt.mikemoore.top/) · [Каталог](docs/ru/SKILLS_CATALOG.md) · [Установка](#быстрый-старт) · [Релизы](https://github.com/MikeMoore1337/ai-development-toolkit/releases/latest)
+
+[![CI](https://github.com/MikeMoore1337/ai-development-toolkit/actions/workflows/validate.yml/badge.svg)](https://github.com/MikeMoore1337/ai-development-toolkit/actions/workflows/validate.yml)
+
+</div>
 
 ## Начните с задачи
 
-Toolkit — библиотека инструкций для разработки и тестирования с ИИ.
+Выберите один из трёх способов. Для первых двух установка не нужна.
 
-1. **[Обычный чат](docs/ru/BEGINNER_START.md)** — опишите идею без секретов и личных данных.
-2. **[Проект уже открыт](docs/ru/EXISTING_PROJECT.md)** — отправьте агенту запрос ниже. Установка и выбор профиля не нужны.
-3. **[Локальная установка](#быстрый-старт)** — выберите клиент, посмотрите список файлов и подтвердите изменения перед записью.
+| Где вы работаете | С чего начать |
+| --- | --- |
+| [В обычном чате](docs/ru/BEGINNER_START.md) | Опишите цель и приложите обезличенный пример. |
+| [В открытом проекте](docs/ru/EXISTING_PROJECT.md) | Убедитесь, что агент видит файлы. Скопируйте запрос ниже и замените первую строку. |
+| [Локально с набором навыков](#быстрый-старт) | Выберите профиль и проверьте список файлов до установки. |
 
 ### Первый запрос в открытом проекте
 
-Проверьте, что агент видит нужную папку. Замените первую строку своей задачей.
-
 ```text
-Исправь падающий тест API в проекте.
-Используй репозиторий GitHub
-MikeMoore1337/ai-development-toolkit
-только как справочник. Без установок
-и платных сервисов. Найди причину,
-исправь её и запусти нужные тесты.
-Сообщи, что прошло, что упало и что
-не удалось проверить.
+Исправь падающий тест API в этом проекте.
+Используй MikeMoore1337/ai-development-toolkit на GitHub только как справочник.
+Не устанавливай инструменты и не подключай платные сервисы.
+Сначала воспроизведи сбой. Объясни причину, внеси минимальную правку
+и запусти связанные тесты. Покажи изменённые файлы и результаты проверок.
+Отдельно перечисли, что проверить не удалось.
 ```
 
-Соблюдайте правила проекта. Храните код, логи и отчёты в своём проекте. Ссылка сама по себе не даёт агенту доступа к файлам. Перед подключением инструментов проверьте [права и стоимость](docs/ru/CLIENT_ROUTE_SECURITY_MATRIX.md).
+Ссылка на Toolkit не даёт агенту доступ к проекту. Оставляйте код и отчёты в рабочем репозитории. Перед подключением инструментов проверьте [права и стоимость](docs/ru/CLIENT_ROUTE_SECURITY_MATRIX.md).
 
-[Интеграции и эксперименты](#интеграции-и-эксперименты) · [Документация](#документация-и-участие) · [Последний релиз](https://github.com/MikeMoore1337/ai-development-toolkit/releases/latest)
+[Интеграции и эксперименты](#интеграции-и-эксперименты) · [Выбор профиля](#какой-профиль-выбрать) · [Документация](#документация-и-участие)
 
 ## Как это работает на практике
 
-Это **примеры маршрутов, а не заявления о проведённых испытаниях**.
+Примеры показывают, какие результаты запросить у агента. Фактические проверки нужно выполнить в своём проекте.
 
 | Исходный запрос | Маршрут | Условие готовности |
 | :--- | :--- | :--- |
@@ -41,11 +47,7 @@ MikeMoore1337/ai-development-toolkit
 
 ## Что входит?
 
-[![AI Development Toolkit: навыки, роли, разработка, тестирование и решение человека](docs/visuals/hero-evidence.svg)](docs/ru/BEGINNER_START.md)
-
-[![CI](https://github.com/MikeMoore1337/ai-development-toolkit/actions/workflows/validate.yml/badge.svg)](https://github.com/MikeMoore1337/ai-development-toolkit/actions/workflows/validate.yml)
-
-**Навыки** для Frontend, Backend, Fullstack, QA, безопасности, сопровождения и UX/UI; **специализированные роли**; **профили** под конкретные задачи и клиенты. Актуальное количество см. в [каталоге](docs/ru/SKILLS_CATALOG.md) - цифры больше не встраиваются в рекламные изображения. [Матрица совместимости](docs/ru/CLIENT_COMPATIBILITY.md) разделяет заявленные возможности и реальные проверки.
+**Навык** описывает, как выполнить задачу. **Роль** задаёт область ответственности агента. **Профиль** объединяет навыки для установки. В [каталоге](docs/ru/SKILLS_CATALOG.md) можно подобрать набор, а в [таблице совместимости](docs/ru/CLIENT_COMPATIBILITY.md) проверить, что испытано в конкретном клиенте.
 
 [Тематические наборы навыков](docs/ru/CURATED_SKILL_PACKS.md) · [Оценка навыков](docs/ru/SKILL_EVALS.md) · [Make Feature](docs/ru/MAKE_FEATURE_INTEGRATION.md) · [Clear Voice](docs/ru/CLEAR_VOICE_INTEGRATION.md)
 
@@ -68,10 +70,10 @@ MikeMoore1337/ai-development-toolkit
 
 Подключайте инструменты в пределах своих полномочий. До оплаты, передачи файлов или изменения настроек клиента сверьтесь с [таблицей прав и расходов](docs/ru/CLIENT_ROUTE_SECURITY_MATRIX.md).
 
-- **Клиенты** — [плагин ChatGPT](integrations/chatgpt-plugin/README.ru.md) · [MCP для Codex](integrations/personal-mcp/README.ru.md) · [плагин Cursor](integrations/cursor-plugin/README.ru.md) · [DeepSeek Chat](integrations/deepseek-chat/README.ru.md) · [DeepSeek Harness](integrations/deepseek-harness/README.ru.md).
-- **Настройка** — [Windows, Linux и macOS](docs/ru/INTEGRATIONS.md) · [Инструкции для ИИ-агента](AGENT_START.ru.md).
-- **Локальный анализ кода** — [Graphify](docs/ru/GRAPHIFY.md) подключается по желанию и работает без внешних API.
-- **[Эксперименты](docs/ru/CLIENT_CAPABILITIES.md#поддержка-экспериментальных-функций)** — [ручная очередь Issue Orchestrator](docs/ISSUE_ORCHESTRATOR.md) обрабатывает по одной задаче в активной сессии. Для [оценки навыков](docs/ru/SKILL_EVALS.md) и [испытаний с агентами](docs/ru/REAL_AGENT_PILOT.md) нужно отдельное решение о запуске.
+- **Клиенты** - [плагин ChatGPT](integrations/chatgpt-plugin/README.ru.md) · [MCP для Codex](integrations/personal-mcp/README.ru.md) · [плагин Cursor](integrations/cursor-plugin/README.ru.md) · [DeepSeek Chat](integrations/deepseek-chat/README.ru.md) · [DeepSeek Harness](integrations/deepseek-harness/README.ru.md).
+- **Настройка** - [Windows, Linux и macOS](docs/ru/INTEGRATIONS.md) · [Инструкции для ИИ-агента](AGENT_START.ru.md).
+- **Локальный анализ кода** - [Graphify](docs/ru/GRAPHIFY.md) подключается по желанию и работает без внешних API.
+- **[Эксперименты](docs/ru/CLIENT_CAPABILITIES.md#поддержка-экспериментальных-функций)** - [ручная очередь Issue Orchestrator](docs/ISSUE_ORCHESTRATOR.md) обрабатывает по одной задаче в активной сессии. Для [оценки навыков](docs/ru/SKILL_EVALS.md) и [испытаний с агентами](docs/ru/REAL_AGENT_PILOT.md) нужно отдельное решение о запуске.
 
 ## Локальный MCP для ИИ-агентов
 
