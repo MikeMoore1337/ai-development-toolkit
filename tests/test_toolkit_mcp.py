@@ -523,6 +523,85 @@ class ToolkitMcpTests(unittest.TestCase):
         self.assertTrue(self._invoke("toolkit_preview_install", project="../unsafe", layout="codex",
                                      skills=[skill])["result"]["isError"])
 
+    def _check_project_cli(self, client):
+        """Exercise the website's fixed Project MCP arguments without evaluating shell text."""
+        project = (self.project / "QA demo O'Brien").resolve()
+        project.mkdir()
+        script = (ROOT / "scripts/toolkit_mcp.py").resolve()
+        cfg = project / (".codex/config.toml" if client == "codex" else ".mcp.json")
+        cfg.parent.mkdir(exist_ok=True)
+        other = {"command": "external", "args": ["keep"]}
+        fixture = project / "keep.txt"
+        fixture.write_bytes(b"untouched")
+
+        def seed(name):
+            if client == "codex":
+                text = f'[mcp_servers.{name}]\ncommand = "external"\nargs = ["keep"]\n'
+            else:
+                text = json.dumps({"mcpServers": {name: other}})
+            cfg.write_text(text, encoding="utf-8")
+
+        def servers():
+            text = cfg.read_text(encoding="utf-8")
+            if client == "codex":
+                return tomllib.loads(text)["mcp_servers"]
+            return json.loads(text)["mcpServers"]
+
+        def snapshot():
+            return {p.relative_to(project): p.read_bytes() if p.is_file() else None
+                    for p in project.rglob("*")}
+
+        def invoke(action, expected, *, apply=False):
+            before = snapshot()
+            argv = [sys.executable, "-B", str(script), action, "--client", client,
+                    "--project", str(project)]
+            if apply:
+                argv.append("--apply")
+            result = subprocess.run(argv, cwd=project, capture_output=True, timeout=20,
+                                    encoding="utf-8", env={**os.environ, "PYTHONIOENCODING": "utf-8"})
+            written = apply and expected in {"INSTALL", "REMOVE"}
+            if not written:
+                self.assertEqual(before, snapshot())
+            if expected == "CONFLICT":
+                self.assertEqual(result.returncode, 2)
+                self.assertIn("Existing Toolkit MCP entry differs", result.stderr)
+                return
+            self.assertEqual(result.returncode, 0)
+            report = json.loads(result.stdout)
+            self.assertEqual((report["action"], report["client"], report["applied"]),
+                             (expected, client, written))
+            self.assertEqual(Path(report["project"]), project)
+            self.assertEqual(Path(report["path"]), cfg)
+            if written:
+                after = snapshot()
+                self.assertEqual(set(before), set(after))
+                self.assertEqual([k for k in before if before[k] != after[k]], [cfg.relative_to(project)])
+
+        seed("other")
+        invoke("install", "INSTALL")
+        invoke("doctor", "INSTALL")
+        invoke("install", "INSTALL", apply=True)
+        self.assertEqual(servers(), {"other": other, mcp.NAME: {
+            "command": sys.executable, "args": [str(script), "serve"]}})
+        invoke("install", "ALREADY_INSTALLED", apply=True)
+        invoke("doctor", "ALREADY_INSTALLED")
+        invoke("uninstall", "REMOVE")
+        invoke("uninstall", "REMOVE", apply=True)
+        invoke("uninstall", "ALREADY_ABSENT", apply=True)
+        invoke("doctor", "INSTALL")
+        self.assertEqual(servers(), {"other": other})
+        seed(mcp.NAME)
+        for action in ("install", "uninstall"):
+            for apply in (False, True):
+                invoke(action, "CONFLICT", apply=apply)
+        self.assertEqual(fixture.read_bytes(), b"untouched")
+
+    def test_codex_project_cli_preview_apply_repeat_rollback_and_conflict(self):
+        self._check_project_cli("codex")
+
+    def test_claude_project_cli_preview_apply_repeat_rollback_and_conflict(self):
+        self._check_project_cli("claude")
+
     def test_codex_install_preview_apply_idempotence_and_uninstall(self):
         cfg = self.project / ".codex" / "config.toml"
         self.assertEqual("INSTALL", mcp.configure(str(self.project), "codex", apply=False)["action"])
