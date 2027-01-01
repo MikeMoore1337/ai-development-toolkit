@@ -549,7 +549,25 @@ class TestToolkitMCP(unittest.TestCase):
         tk = Toolkit(self.path)
         for task in ('Проведи ревью PR без правок', 'Проверь этот diff', 'Review the pull request',
                      'Review PR #57 for a bug fix', 'Review PR patch',
-                     'Review this PR for API issues', 'Code review of the diff'):
+                     'Review this PR for API issues', 'Code review of the diff',
+                     'Нужен взгляд на PR, без правок', 'A second look at this PR, no edits please',
+                     'Оцени этот diff', 'Глянь изменения', 'Посмотри код, ничего не меняй',
+                     'Что думаешь об этом PR?', 'Проверь изменения перед слиянием',
+                     'Any concerns with this PR?', 'Take a look at this pull request',
+                     'Review this without making changes', 'Look at my PR, do not fix the code',
+                     'Review this PR and apply no changes', 'Review the PR and edit no files',
+                     'Review this PR and fix nothing', 'Look at the diff and modify none of the files',
+                     'Review the PR and fix absolutely nothing', 'Review the PR and edit zero files',
+                     'Review the diff and modify precisely no files', 'Review PR and fix 0 issues',
+                     'Review PR and edit not a single file', 'Review PR and edit zero README files',
+                     'Review PR and update absolutely no documentation', 'Review PR and redesign nothing',
+                     'Review the PR for UI redesign and build logs', 'Review PR and update me on README',
+                     'Review PR for landing page and build logs',
+                     'Look at this PR and do not redesign the UI', 'Оцени PR и не создавай сайт',
+                     'Review this PR for a UI redesign, no edits', 'Review PR and update me',
+                     'Review PR and check the README', 'Look at the PR and review documentation',
+                     'Проверь код и ничего не меняй', 'Оцени изменения без правок',
+                     'Review PR, never change the code'):
             with self.subTest(task=task):
                 route = tk.route(task)
                 prepared = tk.prepare_task(task, existing_skills=[], existing_roles=[])
@@ -573,13 +591,60 @@ class TestToolkitMCP(unittest.TestCase):
         self.assertEqual(['test-analysis-design'], mixed['remaining_skills_to_consult'])
         self.assertEqual(1, mixed['context_load_metrics']['deferred_skill_count'])
         self.assertEqual('reviewer', mixed['role_to_consult'])
-        for task in ('Исправь код в PR', 'Fix the code in this PR', 'Review PR and fix the bug'):
-            fix = tk.prepare_task(task)
-            self.assertFalse(fix['review_only'])
-            self.assertNotEqual('reviewer', fix['role_to_consult'])
-            self.assertIn('implementation', fix['selected_skills'])
+        for task in ('Исправь код в PR', 'Fix the code in this PR', 'Review PR and fix the bug',
+                     'Review this PR and implement the requested changes', 'Глянь PR и внеси правки',
+                     'Review this PR and make changes', 'Реализуй изменения и глянь PR',
+                     'Review this PR and make the requested changes', 'Review this PR. Implement the changes.',
+                     'Look at the PR and change the code', 'Review the PR and fix only typos'):
+            with self.subTest(task=task):
+                fix = tk.prepare_task(task)
+                self.assertFalse(fix['review_only'])
+                self.assertNotEqual('reviewer', fix['role_to_consult'])
+                self.assertIn('implementation', fix['selected_skills'])
+        test_fix = tk.prepare_task('Look at this PR and fix the tests')
+        self.assertEqual('qa-core', test_fix['primary_profile'])
+        self.assertFalse(test_fix['review_only'])
+        self.assertNotEqual('reviewer', test_fix['role_to_consult'])
         self.assertEqual('backend', tk.route('Review PR', profile='backend')['profile'])
         self.assertNotIn('code-review', tk.route('Skip code-review; review PR')['skills'])
+        for task in ('Посмотри дизайн экрана', 'Посмотри логи сервера', 'Проверь содержимое README',
+                     'Реализуй изменения из этого diff', 'Создай PR с исправлением', 'Review UI tests',
+                     'Check PR checks', 'Look at the PR pipeline', 'Нужна вторая пара глаз',
+                     'Look at PR #123 checks', 'Look at PR #123 CI checks', 'Inspect PR build logs',
+                     'Проверь изменения цвета', 'Посмотри код ошибки 502'):
+            with self.subTest(task=task):
+                self.assertFalse(tk.route(task)['review_only'])
+
+    def test_redesign_action_requires_visual_approval(self):
+        for task in ('Переделай дизайн экрана заказов', 'Переработай интерфейс',
+                     'Измени внешний вид карточки', 'Освежи оформление формы', 'Переработай экран',
+                     'Сделай страницу удобнее', 'Переработай визуальную часть сайта',
+                     'Исправь дизайн страницы оформления заказа', 'Переделай экран документации',
+                     'Измени оформление README и переделай интерфейс', 'Look at this PR and redesign the UI',
+                     'Глянь этот PR и переделай интерфейс', 'Redesign the UI, then look at this PR'):
+            with self.subTest(task=task):
+                route = self.tk.route(task)
+                self.assertEqual(('ui-orchestra', 'audit-proposal'), (route['profile'], route['visual_phase']))
+                stage = self.tk.prepare_stage(task, 'Implement the API', requested_skills=['implementation'])
+                self.assertEqual('APPROVAL_REQUIRED', stage['visual_gate'])
+                self.assertEqual(['implementation'], stage['deferred_skills'])
+                self.assertFalse(stage['loaded_skills'])
+        for task in ('Измени бизнес-логику страницы заказов', 'Проверь тесты экрана заказов',
+                     'Переделай дизайн API', 'Измени оформление README', 'Подготовь промпт для редизайна экрана',
+                     'Не переделывай дизайн экрана, реализуй API'):
+            with self.subTest(task=task):
+                self.assertEqual('none', self.tk.route(task)['visual_phase'])
+        self.assertEqual('audit-only', self.tk.route('Проведи аудит дизайна без изменений')['visual_phase'])
+        self.assertEqual('create-design', self.tk.route('Переработай интерфейс и создай сайт')['visual_phase'])
+        for task in ('Оцени PR и создай сайт', 'Check this PR and build a booking screen',
+                     'Review PR and build a REST API and a UI', 'Оцени PR и создай API и интерфейс'):
+            with self.subTest(task=task):
+                route = self.tk.route(task)
+                self.assertEqual(('ui-orchestra', 'create-design'), (route['profile'], route['visual_phase']))
+                stage = self.tk.prepare_stage(task, 'Implement the API', requested_skills=['implementation'])
+                self.assertEqual('APPROVAL_REQUIRED', stage['visual_gate'])
+                self.assertEqual(['implementation'], stage['deferred_skills'])
+                self.assertFalse(stage['loaded_skills'])
 
     def test_terminal_no_audit_is_a_prohibition_not_a_second_request(self):
         for task in ("Check REST API. No SEO audit", "No seo-audit. Check REST API"):

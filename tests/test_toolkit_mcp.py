@@ -164,6 +164,99 @@ class ToolkitMcpTests(unittest.TestCase):
                 if first == "observability-sre":
                     self.assertNotIn("accessibility-testing", stage["candidate_skills"])
 
+    def test_conversational_object_and_status_cues(self):
+        tk = mcp._stage_adapter().Toolkit(ROOT)
+        for expected, tasks in {
+            "docs-technical": ("Обновишь README по API?", "Дополнишь документацию эндпоинтов?",
+                               "Поправишь описание REST API?", "Перепишешь README для API?",
+                               "Дополни документацию API авторизации примерами", "Поправь документацию API",
+                               "Проверь и обнови документацию API", "Generate API documentation",
+                               "Update the API docs", "Проверь документацию API авторизации",
+                               "Update authentication documentation"),
+            "backend": ("Реализуй API по документации", "Исправь API согласно README",
+                        "Обнови API и документацию", "Implement the API described in README",
+                        "Исправь ошибку API на экране заказов", "Переделай дизайн базы данных",
+                        "Переработай форму ответа API", "Обнови README и API", "Update the README and the API",
+                        "Обнови документацию и исправь API"),
+            "security-engineering": ("Проверь безопасность документации API",
+                                     "Проверь безопасность API документации",
+                                     "Проверь безопасность API и обнови документацию",
+                                     "Проверь документацию и безопасность API"),
+            "qa-ci": ("CI красный, подскажи причину", "CI is red, any clues?", "Упал workflow",
+                      "Не проходит пайплайн", "Проверки PR не проходят", "GitHub Actions упали",
+                      "Why did the pipeline fail?", "The build went red", "GitHub checks failed"),
+            "observability-sre": ("Почему сервис перестал отвечать?", "API не отвечает",
+                                  "Why has the service stopped responding?", "The API is unreachable",
+                                  "Сайт перестал открываться", "Сервисы недоступны", "Requests are timing out",
+                                  "Стали появляться ошибки 502", "Запросы завершаются по тайм-ауту",
+                                  "Почему API отвечает 503?", "Production is unavailable"),
+            "accessibility-qa": ("Проверь доступность сайта для слабовидящих",
+                                 "Сделай сервис доступным с клавиатуры", "Check WCAG"),
+        }.items():
+            for task in tasks:
+                with self.subTest(task=task):
+                    route = tk.route(task)
+                    self.assertEqual(expected, route["profile"])
+                    self.assertFalse(route["review_only"])
+                    self.assertEqual("none", route["visual_phase"])
+                    self.assertEqual(route["priority_skills"][:1], route["routing_decision"]["primary_skills"])
+        route = tk.route("Update internal_marker API docs", explain=True)
+        self.assertNotIn("internal_marker", json.dumps([route["matched"], route["diagnostics"]]))
+        for task in ("Сделай кнопку красной", "The red button is broken", "Production упал",
+                     "Add a GitHub Actions workflow", "The app crashed at launch", "Упал сервер",
+                     "Update the pipeline to build the app", "The build button is broken", "Build red buttons",
+                     "The data pipeline is failing",
+                     "Не нужен CI, проверь REST API", "CI is not red", "Configure a data pipeline"):
+            with self.subTest(task=task):
+                self.assertNotEqual("qa-ci", tk.route(task)["profile"])
+        for task in ("Implement a new API service", "Добавь health-check", "Напиши API-тесты",
+                     "Generate docs for API errors", "Measure endpoint latency", "UI is down the page"):
+            with self.subTest(task=task):
+                self.assertNotEqual("observability-sre", tk.route(task)["profile"])
+
+    def test_review_with_independent_edit_keeps_documentation_intent(self):
+        tk = mcp._stage_adapter().Toolkit(ROOT)
+        for task in ("Look at this PR and update README", "Review PR and update the API documentation",
+                     "Посмотри PR и обнови документацию API", "Обнови README и посмотри PR",
+                     "Review this PR, then edit the API documentation"):
+            with self.subTest(task=task):
+                prepared = tk.prepare_task(task, existing_skills=[], existing_roles=[])
+                self.assertFalse(prepared["review_only"])
+                self.assertEqual("docs-technical", prepared["primary_profile"])
+                self.assertEqual("documentation-maintenance", prepared["skills_to_consult"][0])
+                self.assertEqual("implementer", prepared["role_to_consult"])
+
+    def test_incident_questions_do_not_load_implementation_instructions(self):
+        tk = mcp._stage_adapter().Toolkit(ROOT)
+        for task in ("Почему сервис перестал отвечать?", "Why has the service stopped responding?",
+                     "Разбери недоступность API", "Investigate the delayed alert",
+                     "Diagnose the outage, do not fix the code", "Investigate the outage, do not restore service",
+                     "Investigate the outage without restarting the server", "Investigate the outage and restart nothing",
+                     "Investigate why the restart failed during the outage"):
+            with self.subTest(task=task):
+                prepared = tk.prepare_task(task, existing_skills=[], existing_roles=[])
+                self.assertEqual("observability-sre", prepared["primary_profile"])
+                self.assertEqual(["qa-verifier"], [r["name"] for r in prepared["loaded_roles"]])
+                self.assertNotIn("implementation", prepared["skills_to_consult"])
+        for task in ("Добавь мониторинг", "Investigate the outage and fix the bug",
+                     "Investigate the outage and restore service", "Diagnose the incident then restart the server",
+                     "Разберись, почему сервис не отвечает, и восстанови его"):
+            with self.subTest(task=task):
+                self.assertEqual("implementer", tk.prepare_task(task)["role_to_consult"])
+
+    def test_flakiness_can_justify_triage_without_a_visual_phase(self):
+        tk = mcp._stage_adapter().Toolkit(ROOT)
+        for task in ("Investigate flaky UI tests for checkout", "Investigate flaky Playwright tests"):
+            with self.subTest(task=task):
+                route = tk.route(task)
+                self.assertEqual(["failure-triage", "flaky-analysis"], route["priority_skills"][:2])
+                self.assertEqual("none", route["visual_phase"])
+        for task in ("Проверь нестабильные UI-тесты оформления заказа", "Review unstable end-to-end tests"):
+            with self.subTest(task=task):
+                route = tk.route(task)
+                self.assertIn(route["profile"], ("qa-ui", "qa-core"))
+                self.assertEqual("none", route["visual_phase"])
+
     def test_routing_decision_and_legacy_skill_objects(self):
         personal = mcp._stage_adapter().Toolkit(ROOT)
         pairs = (
