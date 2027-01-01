@@ -835,6 +835,10 @@
     "project_skills": "objects",
     "personal_skills": "strings"
   },
+  "project_mcp_installation": {
+    "codex_uninstall": "exact_managed_block_only",
+    "preserve_unrelated_toml": true
+  },
   "required_setup_policy": {
     "mode": "INSTALL_MISSING_FOR_CURRENT_TASK",
     "executor": "HOST_CLIENT",
