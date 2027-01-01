@@ -126,6 +126,8 @@ Check both calls and results in the client's tool trace. A stdio test confirms t
 
 ## Removal and updating
 
+For Codex, uninstall removes only the three lines generated for `[mcp_servers.ai-development-toolkit]`. It preserves adjacent comments and other tables, including indented headers. If you added keys, changed the formatting or copied the block into a multiline string, removal can stop without writing. Review the project file and remove only the intended entry manually in that case.
+
 First preview; then, only if correct, remove a matching Toolkit entry with `--apply`:
 
 ~~~bash
