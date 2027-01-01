@@ -5,7 +5,9 @@ from __future__ import annotations
 import argparse
 import json
 import os
+import re
 import shlex
+import subprocess
 import sys
 from pathlib import Path
 
@@ -173,7 +175,51 @@ def preview(target: Path, layout: str, selected: dict, *, apply: bool) -> dict:
     return result
 
 
-def format_report(data: dict, json_mode: bool) -> None:
+def _source_sha(root: Path) -> str:
+    """Only the Toolkit root can supply a revision, even inside another checkout."""
+    unknown = "NOT_VERIFIED"
+    try:
+        marker = root / ".git"
+        if not marker.exists() or marker.is_symlink() or marker.is_junction():
+            return unknown
+        env = {k: v for k, v in os.environ.items() if not k.upper().startswith("GIT_")}
+        result = subprocess.run(
+            ["git", "-C", str(root), "rev-parse", "--show-toplevel", "--verify", "HEAD^{commit}"],
+            env={**env, "GIT_OPTIONAL_LOCKS": "0", "GIT_NO_LAZY_FETCH": "1", "GIT_ALLOW_PROTOCOL": ""},
+            capture_output=True, timeout=4, check=True,
+        )
+        top, sha = result.stdout.decode("utf-8").splitlines()
+        if Path(top).resolve() == root.resolve() and re.fullmatch(r"[a-f0-9]{40}|[a-f0-9]{64}", sha):
+            return sha
+    except (OSError, ValueError, subprocess.SubprocessError):
+        pass
+    return unknown
+
+
+def _doctor_details(report: dict, selected: dict | None, root: Path) -> None:
+    diagnostic = report["diagnostics"]
+    checks = report["checks"]
+    files = checks.get("managed_drift", "NOT_CHECKED") if report["managed"] else "NOT_CHECKED"
+    diagnostic.update(
+        source_sha=_source_sha(root),
+        managed_files=files,
+        installation_status=("NOT_INSTALLED" if checks.get("lockfile") == "NOT_INSTALLED" else
+                             "OK" if files == "OK" else "NOT_VERIFIED"),
+        installation_performed=False,
+        version_boundaries={"published_github_release": "NOT_VERIFIED",
+                            "installed_chatgpt_plugin": "NOT_VERIFIED"},
+    )
+    if selected:
+        # The local selector returns a profile in manifest order, not an MCP ranking.
+        diagnostic["explanation"] = {
+            "profile": selected["profile"], "mode": "PROFILE_SELECTION",
+            "evidence_basis": "EXPLICIT_PROFILE" if selected["confidence"] == "explicit" else "TASK_HEURISTIC",
+            "reason": selected["reason"], "skills": selected["skills"],
+            "priority": "NOT_EVALUATED", "exclusions": "NOT_EVALUATED", "deferrals": "NOT_EVALUATED",
+        }
+
+
+def format_report(data: dict, json_mode: bool, *, explain: bool = False) -> None:
     if json_mode:
         print(json.dumps(data, indent=2, ensure_ascii=False))
         return
@@ -184,12 +230,26 @@ def format_report(data: dict, json_mode: bool) -> None:
         print("Use: python scripts/adt.py profile plan --target PROJECT --profile general")
         return
     print(f"Result: {data.get('result', 'OK')}")
-    if "target" in data:
+    if "target" in data and not explain:
         print(f"Project: {data['target']}\nClient layout: {data['layout']}")
     if data["action"] == "doctor":
         for key, value in data["checks"].items():
             print(f"  {key}: {value}")
         print(f"Managed: {len(data['managed'])}; user-owned: {len(data['unmanaged'])}")
+        details = data["diagnostics"]
+        if explain:
+            print(f"Client layout: {data['layout']}")
+            print(f"Adapter: {details['adapter']} ({details['adapter_version']})")
+            print(f"Toolkit catalog: {details['toolkit_version']} | source SHA: {details['source_sha']}")
+            print(f"Managed installation: {details['installation_status']} | managed files: {details['managed_files']}")
+            print(f"Guidance: {details['loaded_skill_evidence']} | installation performed: no")
+            print(f"Client discovery: {details['l4_client_discovery']} | invocation: {details['l5_client_invocation']}"
+                  f" | execution: {details['target_execution']}")
+            if selection := details.get("explanation"):
+                print(f"{selection['mode']}: {selection['profile']} ({selection['evidence_basis']})")
+                print("Reason:", selection["reason"])
+                print("Skills (manifest order):", ", ".join(selection["skills"]))
+                print("MCP priorities, exclusions and deferrals: NOT_EVALUATED")
         for message in data["errors"] + data["warnings"]:
             print(f"  - {message}")
         return
@@ -220,11 +280,15 @@ def run(args: argparse.Namespace, root: Path = ROOT) -> dict:
     target = args.target.expanduser().absolute()
     # Route missing projects through the same structured BLOCKED diagnostic, even
     # when a task-based profile would otherwise fail during selection.
-    if args.command in ("doctor", "init", "profile") and not target.is_dir():
-        return diagnose(target, args.layout)
     if args.command == "doctor":
-        selection = choose(target, manifest, args.profile, args.task) if (args.profile or args.task) else None
-        return diagnose(target, args.layout, selection)
+        selection = (choose(target, manifest, args.profile, args.task)
+                     if target.is_dir() and (args.profile or args.task) else None)
+        report = diagnose(target, args.layout, selection)
+        if args.explain or args.json:
+            _doctor_details(report, selection, root)
+        return report
+    if args.command in ("init", "profile") and not target.is_dir():
+        return diagnose(target, args.layout)
     if args.command == "status":
         output = skill_manager.operate("status", target, layout=args.layout)
         return {"result": "OK", **output}
@@ -251,6 +315,7 @@ def main(argv: list[str] | None = None) -> int:
     target_flags(init, selection=True)
     init.add_argument("--apply", action="store_true", help="Apply reviewed installation")
     doctor = sub.add_parser("doctor", help="Read-only environment and manager diagnostic")
+    doctor.add_argument("--explain", action="store_true", help="Show Toolkit source and profile selection evidence")
     target_flags(doctor, selection=True)
     target_flags(sub.add_parser("status", help="Show managed skills without changing them"))
     profiles = sub.add_parser("profile", help="Choose and preview curated skill profiles")
@@ -260,7 +325,7 @@ def main(argv: list[str] | None = None) -> int:
     try:
         args = parser.parse_args(argv)
         result = run(args)
-        format_report(result, args.json)
+        format_report(result, args.json, explain=args.command == "doctor" and args.explain)
         return 2 if result.get("result") == "BLOCKED" else 0
     except (OSError, ValueError, json.JSONDecodeError, KeyError, TypeError) as exc:
         print(f"ERROR: {exc}\nNext step: run 'python scripts/adt.py --help' or 'doctor --target PROJECT'.",

@@ -1,5 +1,9 @@
 # AI Development Toolkit local Codex MCP for Windows, Linux and macOS
 
+## Personal MCP 0.1.20 - Design Orchestra (#449)
+
+New app interfaces, redesigns and diagnosis-only audits use separate visual phases. The client checks existing design preferences and actual original executions. See [visual handoff](../../docs/UX_UI_DESIGN.md). Updating the source checkout alone does not replace a running adapter.
+
 ## Personal MCP 0.1.19 - Native Learning v2 review (#436)
 Adds `native-learning-review` and explicitly invoked read-only `toolkit_native_learning_review`. Public GitHub GET requires `allow_public_github_get=true`. No background observer, practice promotion, skill installation or model inference. A separate live Codex Desktop activation check remains required after an owner-approved MCP update.
 
@@ -78,6 +82,10 @@ The same stage/read contract is exposed by Project MCP. The ChatGPT skills-only 
 ## Personal MCP 0.1.14 — task-required setup
 
 `toolkit_prepare_task` now returns a bounded `required_setup` plan. The host installs missing task-required skills/tools after source review, within granted permissions, preferring user scope and preserving existing files. MCP remains read-only; inventory, installed files, discovery and invocation stay separate. Explicit no-install requests prevail.
+
+Read `routing_decision` and `required_setup.status` together. Only `INSTALL_MISSING` carries a bounded list for the host to verify. Omitted `existing_skills` gives `DISCOVERY_REQUIRED` for a clear request. An explicit empty list or a partial list can identify missing skills. Full coverage gives `VERIFY_TOOLS`. The client reports `existing_roles` separately. A known role cannot establish the skill inventory.
+
+`INSUFFICIENT_EVIDENCE`, `NO_POSITIVE_INTENT` or a no-install request gives `GUIDANCE_ONLY` with empty setup skills. Ask for the missing task or respect the opt-out. An external controller gives `SKIPPED_EXTERNAL_NATIVE` without guidance. For `review_only`, report findings without edits. For `EXPORT_PROMPT`, return the prompt without running its subject.
 
 ## Personal MCP 0.1.13 — newly discovered risk reassessment for opt-in Model Advisor #401
 

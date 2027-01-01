@@ -39,6 +39,8 @@ def main() -> int:
         mcp, source = locate()
         if len(sys.argv) > 1:
             if sys.argv[1:] == ["--doctor"]:
+                if not mcp.with_name("adt_discovery.py").is_file():
+                    raise FileNotFoundError("Restore adt_discovery.py next to adt_mcp.py")
                 print(json.dumps({
                     "status": "READY",
                     "mcp_exists": True,

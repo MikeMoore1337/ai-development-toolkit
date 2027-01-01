@@ -122,6 +122,101 @@ class DesignOrchestraTests(unittest.TestCase):
         good["original_design_skills"]["invocations"][2]["name"] = "impeccable"
         self.assert_bad("unknown or duplicate", good)
 
+    def test_previews_and_help_cannot_be_relabelled_as_native_execution(self):
+        for name, stage, command in (
+            ("impeccable", "concept-seed", "impeccable concept-seed --help"),
+            ("ui-ux-pro-max", "design-system", "python search.py --design-system -h"),
+            ("design-taste-frontend", "draw-app", "node draw.mjs --app --list kinds"),
+            ("design-taste-frontend", "draw-app", "node draw.mjs --app --options 3"),
+            ("design-taste-frontend", "draw-page", "node draw.mjs --sector food --options=3"),
+            ("design-taste-frontend", "draw-page", "node draw.mjs --sector restaurant --photos list"),
+            ("design-taste-frontend", "draw-page", "node draw.mjs --sector restaurant --site aww-pp-neue-montreal"),
+            ("design-taste-frontend", "draw-page", "node draw.mjs --sector restaurant --alternatives features"),
+            ("design-taste-frontend", "draw-app", "node draw.mjs --sector restaurant --photos list --out ./booking--app"),
+            ("design-taste-frontend", "draw-app", "node draw.mjs --sector restaurant --out ./booking--app"),
+            ("design-taste-frontend", "draw-app", "node draw.mjs --app --photos list"),
+            ("design-taste-frontend", "draw-app", "node draw.mjs --app --site aww-pp-neue-montreal"),
+            ("design-taste-frontend", "draw-app", "node draw.mjs --app --alternatives features"),
+            ("design-taste-frontend", "draw-page", "node draw.mjs --app --kind builder --out ./x--sector"),
+            ("design-taste-frontend", "draw-page", "node draw.mjs --app --sector restaurant"),
+            ("design-taste-frontend", "draw-app", "node draw.mjs.old --app --kind builder"),
+            ("design-taste-frontend", "draw-app", 'node draw.mjs --brief "booking --app demo"'),
+        ):
+            with self.subTest(command=command):
+                row = {"native_execution": [{
+                    "stage": stage, "command": command, "exit_code": 0,
+                    "executor": "synthetic", "tool_result_ref": "synthetic-result",
+                    "output": "probe only",
+                }]}
+                errors = checker.validate_native_receipt(name, row, "create-design")
+                self.assertIn(f"{name}: required original design stage has no successful native execution", errors)
+
+    def test_native_stage_belongs_to_executed_program(self):
+        cases = (
+            ("design-taste-frontend", "draw-app", "node inspect.mjs draw.mjs --app"),
+            ("design-taste-frontend", "draw-page", 'node other.mjs "/tools/draw.mjs" --sector restaurant'),
+            ("design-taste-frontend", "draw-app", 'node -e "console.log(1)" draw.mjs --app'),
+            ("design-taste-frontend", "draw-app", "node --check draw.mjs --app"),
+            ("design-taste-frontend", "draw-app", "node --import=/tools/draw.mjs --app"),
+            ("design-taste-frontend", "draw-app", "draw.mjs.exe --app"),
+            ("design-taste-frontend", "draw-app", "node draw.mjs --helpful ; echo --app"),
+            ("impeccable", "concept-seed", "impeccable context concept-seed"),
+            ("impeccable", "concept-seed", "other impeccable concept-seed"),
+            ("ui-ux-pro-max", "design-system", "python inspect.py search.py --design-system"),
+            ("ui-ux-pro-max", "design-system", 'python search.py "booking --design-system sample"'),
+            ("ui-ux-pro-max", "design-system", "python search.py travel # --design-system"),
+            ("ui-ux-pro-max", "design-system", "python search.py travel\necho --design-system"),
+            ("design-taste-frontend", "draw-app", "node draw.mjs --sector travel\r\necho --app"),
+            ("design-taste-frontend", "draw-app", "node draw.mjs --brief C# --app --options 3"),
+        )
+        for name, stage, command in cases:
+            with self.subTest(command=command):
+                record = dict(command=command, stage=stage, exit_code=0, output="sample",
+                              executor="synthetic", tool_result_ref="synthetic-result")
+                errors = checker.validate_native_receipt(name, {"native_execution": [record]}, "create-design")
+                self.assertIn(f"{name}: required original design stage has no successful native execution", errors)
+
+    def test_taste_stage_uses_exact_arguments_with_quoted_paths(self):
+        for stage, command in (
+            ("draw-app", r'& "C:\Program Files\node.exe" "C:\Taste Folder\draw.mjs" --app'),
+            ("draw-app", 'node --no-warnings ./draw.mjs --app --brief "cafe ; seats & drinks"'),
+            ("draw-app", 'node draw.mjs --brief "table # 1" --app # --options 3'),
+            ("draw-app", 'node draw.mjs --brief C# --app'),
+            ("draw-app", r'node "C:\Taste Folder\draw.mjs" --app --kind builder --out ./demo--site'),
+            ("draw-page", 'node "/Taste Folder/draw.mjs" --sector restaurant --brief "app --app preview"'),
+        ):
+            with self.subTest(stage=stage):
+                row = {"native_execution": [{
+                    "stage": stage, "command": command, "exit_code": 0,
+                    "executor": "synthetic", "tool_result_ref": "synthetic-result",
+                    "output": "direction sheet",
+                }]}
+                self.assertEqual([], checker.validate_native_receipt("design-taste-frontend", row, "create-design"))
+                options = dict(row["native_execution"][0], stage="draw-options",
+                               command="node draw.mjs --app --options 3")
+                row["native_execution"].insert(0, options)
+                self.assertEqual([], checker.validate_native_receipt("design-taste-frontend", row, "create-design"))
+                self.assertTrue(checker.validate_native_receipt(
+                    "design-taste-frontend", {"native_execution": [options]}, "create-design"))
+
+    def test_taste_flags_inside_assignment_quotes_do_not_change_the_stage(self):
+        for original, wrong, command in (
+            ('draw-page', 'draw-app', 'node draw.mjs --sector restaurant --brief="booking --app demo"'),
+            ('draw-page', 'draw-app', "node draw.mjs --sector restaurant --brief='booking --app --help demo'"),
+            ('draw-page', 'draw-app', r'node C:\Taste\draw.mjs --sector restaurant --brief="a --options 2"'),
+            ('draw-app', 'draw-page', 'node draw.mjs --app --kind commerce --brief="foo --site --sector bar"'),
+        ):
+            with self.subTest(command=command):
+                record = dict(command=command, stage=original, exit_code=0, output="direction sheet",
+                              executor="synthetic", tool_result_ref="synthetic-result")
+                def errors(**changes):
+                    return checker.validate_native_receipt(
+                        "design-taste-frontend", {"native_execution": [{**record, **changes}]}, "create-design")
+                self.assertEqual(errors(), [])
+                self.assertTrue(errors(stage=wrong))
+                self.assertTrue(errors(command=command + " --options 2"))
+                self.assertTrue(errors(command=command + ' --out="unterminated'))
+
     def test_all_three_finished_requires_real_review_receipt(self):
         good = self.with_rendered_comparison(self.load_three_directions())
         good["mode"] = "implement-approved"

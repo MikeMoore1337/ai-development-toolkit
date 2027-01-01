@@ -52,14 +52,14 @@ class PersonalCodexOrchestrationTests(unittest.TestCase):
         return result
 
     def test_version_and_tools_registered_read_only(self):
-        self.assertEqual(VERSION, "0.1.19")
+        self.assertEqual(VERSION, "0.1.20")
         tools = {tool["name"]: tool for tool in TOOLS}
         for name in ("toolkit_codex_prepare_delegation",
                      "toolkit_codex_review_delegation"):
             self.assertIn(name, tools)
             self.assertTrue(tools[name]["annotations"]["readOnlyHint"])
             self.assertFalse(tools[name]["annotations"]["destructiveHint"])
-        self.assertEqual(self.tk.info()["mcp_server_version"], "0.1.19")
+        self.assertEqual(self.tk.info()["mcp_server_version"], "0.1.20")
 
     def test_manual_same_model_review_requires_explicit_purpose_in_v2(self):
         args = self.args()

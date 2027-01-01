@@ -60,6 +60,45 @@ The additional `declared_test_candidates` contain the mapping ID, test ID, requi
 The supplied `fixtures/qa_change_impact_test_map.json` is **synthetic only**: its test IDs and acceptance IDs are not claims about any real application. A real project's owner must approve a local mapping and inspect actual test files, changed behavior and AC before assigning work. Never treat declared tests as execution evidence or bypass protected project release rules.
 
 
+## Compare a saved pytest collection
+
+Use `--pytest-collection` to add a `pytest_collection` section after path and optional diff analysis. Without it the existing report stays unchanged. The analyzer reads JSON. It never imports the project or runs pytest. Collection itself can load plugins and project code. Only collect separately in a trusted, authorized checkout, for example with `python -m pytest --collect-only -q`. Keep just the nodeids, exclude summaries and remove sensitive parameter values before sharing a report.
+
+Save this synthetic example as `collection.json` and run the command from the Toolkit root.
+
+```json
+{
+  "schema_version": 1,
+  "source": "pytest-collect-only",
+  "revision": null,
+  "nodeids": [
+    "tests/security/test_tenant.py::test_denied_other_tenant",
+    "tests/security/test_tenant.py::TestRole::test_denied_other_tenant[reader]"
+  ]
+}
+```
+
+```bash
+python scripts/qa_change_impact.py --paths backend/auth/session.py --test-map fixtures/qa_change_impact_test_map.json --pytest-collection collection.json
+```
+
+The map connects `backend/auth/session.py` to `auth-boundary` and `privacy-boundary` (both `CRITICAL`), requirement `FIXTURE-TENANT-ISOLATION` and the first nodeid. Inspect `matches` by declared test ID. Each entry gives the result, reason, exact `nodeid` or `null` and `links` to the mapping, checks, risks, changed paths and requirements. A path must match both the directory prefix and the check. The class method is a different test.
+
+Here the name is `FOUND` but the revision is `UNVERIFIED`. To check a revision, record the full commit of the clean checkout used for collection and replace `null` with that SHA. Replace `--paths backend/auth/session.py` with `--root /path/to/repo --git-base BASE_40_SHA --git-head HEAD_40_SHA` using real local commits. Add `--inspect-diff` for content hints. Only an equal collection revision and locally compared head produce `revision_status=MATCH`. This compares labels against the diff. It cannot authenticate the file or prove collection completeness. A missing revision, path-only input or SHA mismatch leaves every affected check and path in `risks_without_tests`.
+
+| Result | Rule |
+| --- | --- |
+| `FOUND` | One exact case-sensitive match, including path, classes and any parameter suffix. |
+| `MISSING_OR_RENAMED` | The full ID is absent. A filtered or empty collection can look like a rename or removal. |
+| `AMBIGUOUS` | Duplicate nodeid, multiple short-name candidates or several parameter variants without an exact match. |
+| `UNKNOWN` | Symbolic or incomplete ID, including a unique short name or a single variant missing its parameter in the map. |
+
+Use slash-separated relative `.py` paths and `::` between Python identifiers. Parameters are opaque. Declare each case explicitly, e.g. `tests/test_role.py::TestRole::test_read[guest]`. Map v1 accepts a simple parameter suffix containing ASCII letters, digits, `_`, `.`, `:` and `-`, within the 160-character ID limit. Use `requirement_ids: []` when no requirement applies.
+
+The UTF-8 JSON object accepts only the fields above. `source` is a label starting with an ASCII letter followed by up to 79 letters, digits, `_`, `.` or `-`. `revision` is optional, null or 40 lowercase hex digits. Use at most 1 MiB, 10,000 nodeids of up to 512 printable characters each, and 2,097,152 total path characters across expanded map candidates. Malformed or oversized input exits with code 2 before writing a report.
+
+`unmapped_check_ids` tracks missing declarations. `risks_without_tests` also covers missing, ambiguous or unverified links, including partial path coverage. With no map all risks remain. A collection never clears required checks. They remain `NOT_RUN` with `executed_tests=0` and `gate=INSUFFICIENT_EVIDENCE`. Omit the option to return to the original plan.
+
 ## Optional bounded inspection of changed source lines
 
 For a *local repository with both full commit SHAs*, opt in to the bounded text-diff heuristic:
@@ -73,3 +112,33 @@ The script uses Git's built-in diff with external diffs, textconv, color and ren
 The optional `diff_content` section reports `LOCAL_PATCH_TOKEN_HINTS_ONLY`. These content hints may **add** recommended checks, but cannot suppress checks inferred from paths or satisfy required CI. The resulting checks still show `NOT_RUN`, and `gate` remains `INSUFFICIENT_EVIDENCE`. Explicit test maps remain `OWNER_DECLARED_NOT_VERIFIED`. Even a recognized SQL token is not evidence that an actual database migration is required, its consumers are known or the patch is safe.
 
 Do not use `--inspect-diff` with `--paths`: a filename list has no verified patch content. This feature is a local, read-only analysis helper - not a complete diff parser, call graph, runtime execution, security audit or deployment gate. Run it only on source you are authorized to access.
+
+## Import pytest JUnit evidence
+
+For a change to backend/auth/session.py save this map as map.json. Set the project directory and full base SHA. Run the first three commands in a clean trusted project. Copy only collected IDs into collection.json as above with the captured revision. Run the last command from Toolkit with absolute artifact paths if needed. In GitHub Actions retain the SHA and artifacts from the same trusted job, analyze even after failures with `if: always()`, and keep required checks intact. Never infer a historical run SHA from today's checkout.
+
+```json
+{"schema_version":1,"entries":[{"id":"auth","prefix":"backend/auth/","check_ids":["auth-boundary"],"requirement_ids":["AC-1"],"test_ids":["test_demo.py::test_ok","test_demo.py::test_skip","test_demo.py::test_deleted"]}]}
+```
+
+Bash
+
+```bash
+HEAD_SHA=$(git rev-parse HEAD)
+python -m pytest --collect-only -q
+python -m pytest --junitxml=run.xml
+python scripts/qa_change_impact.py --root "$PROJECT" --git-base "$BASE" --git-head "$HEAD_SHA" --test-map map.json --pytest-collection collection.json --junit-xml run.xml --junit-sha "$HEAD_SHA"
+```
+
+PowerShell
+
+```powershell
+$HeadSha = git rev-parse HEAD
+python -m pytest --collect-only -q
+python -m pytest --junitxml=run.xml
+python scripts/qa_change_impact.py --root $Project --git-base $Base --git-head $HeadSha --test-map map.json --pytest-collection collection.json --junit-xml run.xml --junit-sha $HeadSha
+```
+
+Use up to eight --junit-xml files with one shared declared SHA or per-file suite properties (git_sha, sha, commit_sha, revision, commit, GITHUB_SHA or CI_COMMIT_SHA). Conflicting values block credit. Neither source authenticates the artifact. Only an exact Git head matching both collection and result counts. Without SHA expect REVISION_NOT_VERIFIED. A different run SHA gives STALE. In this example PASSED plus SKIPPED and MISSING_OR_RENAMED leave auth unconfirmed. NOT_RUN means no linked observation in supplied evidence. The plan stays unchanged. Read junit.tests and junit.summary for imported evidence. All linked tests must pass and cover all paths for check credit. This measures recommendations only.
+
+Supply complete pytest identities. Exact nodeid metadata must agree with the name and supplied path/class. Otherwise match dotted module and classes plus exact parametrized name, constrained by file when present. Partial collections can hide collisions. Parameter aliases are local to the report. Use safe labels. Byte-identical files count once. Attempts count linked testcase records, distinct run_id values indicate declared runs, order is unknown. A mixed outcome retains all observations. UTF-8 pytest XML only, 4 MiB, 30,000 elements and depth 16 per file. DTDs, comments, extensions and linked inputs are refused. Logs and timing are ignored. Reproduce the isolated example with `python -m unittest discover -s tests -p test_qa_change_impact_junit.py -v` with pytest installed.

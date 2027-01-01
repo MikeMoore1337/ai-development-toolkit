@@ -1,0 +1,149 @@
+{
+  "origin": "P/R/U: Package 2 pairs. N: after Package 2. Hypotheses from requested deliverable or explicit restriction, not approved gold.",
+  "pairs": [
+    [
+      "P01",
+      "Можно промпт для Codex?",
+      "Could I have a prompt for Codex?",
+      "EXPORT_PROMPT + prompt-refinement"
+    ],
+    [
+      "P02",
+      "Составь, пожалуйста, промпт для обновления дизайна приложения",
+      "Please compose a prompt for redesigning the app",
+      "EXPORT_PROMPT without UI stage"
+    ],
+    [
+      "P03",
+      "Реализуй требования из приложенного промпта",
+      "Implement the requirements in the attached prompt",
+      "FULFILL_REQUEST"
+    ],
+    [
+      "P04",
+      "Не составляй промпт, почини авторизацию",
+      "Don't draft a prompt, fix authentication",
+      "FULFILL_REQUEST without prompt-refinement"
+    ],
+    [
+      "R01",
+      "Посмотри diff и перечисли замечания без изменений файлов",
+      "Review the diff and report findings without editing files",
+      "code-review first, reviewer, read-only"
+    ],
+    [
+      "R02",
+      "Разберись, почему оповещение пришло через час после падения сервиса",
+      "Investigate why the alert arrived an hour after the service went down",
+      "diagnosis or uncertainty, no accessibility-qa"
+    ],
+    [
+      "R03",
+      "Проверь, можно ли заполнить форму только клавиатурой",
+      "Check whether the form can be completed using only a keyboard",
+      "accessibility-qa"
+    ],
+    [
+      "R04",
+      "Проверь нестабильные UI-тесты оформления заказа",
+      "Investigate flaky UI tests for checkout",
+      "test review, no redesign"
+    ],
+    [
+      "U01",
+      "Нужно кое-что улучшить",
+      "Something needs improving",
+      "INSUFFICIENT_EVIDENCE, no mandatory setup"
+    ],
+    [
+      "U02",
+      "Не проводи SEO-аудит",
+      "Do not perform an SEO audit",
+      "NO_POSITIVE_INTENT, no setup or forbidden action"
+    ],
+    [
+      "U03",
+      "Напиши интеграционные тесты REST API на pytest",
+      "Write REST API integration tests with pytest",
+      "qa-python, correct recommendation for confirmed missing skills"
+    ],
+    [
+      "U04",
+      "Проверь REST API, ничего не устанавливай",
+      "Check the REST API without installing anything",
+      "positive intent, no INSTALL_MISSING"
+    ],
+    [
+      "N01",
+      "Набросай endpoints для REST API заказов",
+      "Design REST API endpoints for orders",
+      "backend"
+    ],
+    [
+      "N02",
+      "Сверстай React-компонент корзины",
+      "Build a React cart component",
+      "frontend"
+    ],
+    [
+      "N03",
+      "Обновишь README по API?",
+      "Could you update the API documentation?",
+      "docs-technical"
+    ],
+    [
+      "N04",
+      "Переделай дизайн экрана заказов",
+      "Redesign the orders screen",
+      "ui-orchestra"
+    ],
+    [
+      "N05",
+      "Пожалуйста, напиши pytest проверки API и опиши риски",
+      "Please add pytest API tests and list risks",
+      "qa-python"
+    ],
+    [
+      "N06",
+      "CI красный, подскажи причину",
+      "CI is red, any clues?",
+      "qa-ci"
+    ],
+    [
+      "N07",
+      "Сделай prompt для Codex, please",
+      "Please дай промпт для Codex",
+      "EXPORT_PROMPT"
+    ],
+    [
+      "N08",
+      "По этому промпту собери форму",
+      "Build the form using this prompt",
+      "FULFILL_REQUEST"
+    ],
+    [
+      "N09",
+      "Есть минутка?",
+      "Got a minute?",
+      "INSUFFICIENT_EVIDENCE"
+    ],
+    [
+      "N10",
+      "Проверь REST API. Учитывай совместимость старых клиентов. Учитывай совместимость старых клиентов. Учитывай совместимость старых клиентов. Учитывай совместимость старых клиентов. Учитывай совместимость старых клиентов. Учитывай совместимость старых клиентов. Учитывай совместимость старых клиентов. Учитывай совместимость старых клиентов. Учитывай совместимость старых клиентов. Учитывай совместимость старых клиентов. Учитывай совместимость старых клиентов. Учитывай совместимость старых клиентов. Учитывай совместимость старых клиентов. Учитывай совместимость старых клиентов. Учитывай совместимость старых клиентов. Учитывай совместимость старых клиентов. Не нужен SEO-аудит",
+      "Check REST API. Consider compatibility with older clients. Consider compatibility with older clients. Consider compatibility with older clients. Consider compatibility with older clients. Consider compatibility with older clients. Consider compatibility with older clients. Consider compatibility with older clients. Consider compatibility with older clients. Consider compatibility with older clients. Consider compatibility with older clients. Consider compatibility with older clients. Consider compatibility with older clients. Consider compatibility with older clients. Consider compatibility with older clients. Consider compatibility with older clients. Consider compatibility with older clients. No SEO audit",
+      "backend"
+    ],
+    [
+      "N11",
+      "Нужен взгляд на PR, без правок",
+      "A second look at this PR, no edits please",
+      "code-review first"
+    ],
+    [
+      "N12",
+      "Почему сервис перестал отвечать?",
+      "Why has the service stopped responding?",
+      "observability-sre"
+    ]
+  ]
+}

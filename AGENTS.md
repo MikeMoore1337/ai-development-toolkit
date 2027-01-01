@@ -27,3 +27,7 @@ This is a portable collection of AI development skills and reference agent roles
 - Never claim official `skills-ref`, production, or live agent evaluations were run if they were not.
 
 - For suggestions drawn from third-party AI/design/QA collections, apply [selective external adoption and evidence gates](docs/EXTERNAL_METHODS_ADOPTION.md) (RU; [English](docs/en/EXTERNAL_METHODS_ADOPTION.md)). Never import entire bundles by default. When a product includes both a user interface and a resident agent service, browser QA must not be conflated with resident-runtime skills.
+
+## Change impact and regression evidence
+
+When using change-impact-analysis for a PR, inspect changed paths and risks first. Follow docs/QA_CHANGE_IMPACT.md to link checks and requirements to the provided map, pytest collection and JUnit results at the reviewed SHA. Never collect or import the target automatically. Distinguish declared tests, collected IDs, observations and revision provenance. Report partial, skipped, missing, ambiguous, stale and conflicting evidence per risk. Preserve prior failures and required gates. Suggest the smallest additional tests for remaining gaps.
