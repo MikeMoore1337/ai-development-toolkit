@@ -87,19 +87,22 @@ UI_TEST_OBJECT = re.compile(
     r'\b(?:ui|(?:user )?interface)[ ‑-](?:tests?|testing|тест(?:ы|а|ов|ам|ами|ах|ирование|ирования)?)\b')
 # A code review must name its object. Reviewing a UI or a test suite is a different task.
 REVIEW_OBJECT = (r'(?:pr|pull[ -]request|diff|дифф?|пул[ -]?реквест)'
-                 r'(?![ -](?:checks?|pipeline|workflow|status|logs?|проверк\w*)\b)')
+                 r'(?!(?: #?\d+)?[ -](?:ci )?(?:checks?|builds?|pipeline|workflow|status|logs?|проверк\w*)\b)')
 CODE_REVIEW = re.compile(
     r'\b(?:(?:review|inspect|check|ревью|отревьюй|проревьюй|проверь|посмотри|проверка|глянь|оцени|'
     r'look at|concerns (?:with|about)|think (?:of|about)|взгляд на|думаешь (?:о|об)|как тебе) '
     rf'(?:(?:of|the|this|my|our|этот|этом|мой|текущий) ){{0,3}}{REVIEW_OBJECT}'
-    r'|(?:глянь|посмотри|оцени|проверь) (?:код|изменения)(?=$|[,.:;!?]| перед слиянием\b)'
+    r'|(?:глянь|посмотри|оцени|проверь) (?:код|изменения)'
+    r'(?=$|[,.:;!?]| перед слиянием\b| без (?:изменений|правок)\b| (?:и )?ничего не\b)'
     r'|review this without (?:making changes|editing)'
     rf'|{REVIEW_OBJECT}(?: #?\d+)? (?:review|ревью)|code[ -]review|ревью кода)\b')
 CODE_CHANGE = re.compile(
     r'\b(?:исправь|поправь|почини|отредактируй|внеси (?:правки|изменения)|apply fixes|'
-    r'(?:^|(?:and|then|и|затем) )(?:implement|реализуй)|'
-    r'(?:and|then) (?:edit|modify|fix|(?:make|apply) (?:the |requested )?changes)|'
-    r'(?:fix|edit|modify|patch) (?:the |this |any )?(?:code|bugs?|errors?|issues?|defects?|it|pr|files?))\b')
+    r'(?:^|(?<=[.!?;] )|(?:and|then|и|затем) )(?:implement|реализуй)|'
+    r'(?:and|then) (?:edit|modify|fix|(?:make|apply) (?:the )?(?:requested )?changes)|'
+    r'(?:fix|edit|modify|patch|(?:and|then) change) (?:the |this |any )?'
+    r'(?:code|bugs?|errors?|issues?|defects?|it|pr|files?))'
+    r'\b(?! (?:nothing|no|none|neither)\b)')
 REVIEW_GUIDANCE = 'Read-only code review. Report findings and evidence. Do not edit files.'
 
 # Bind failure states to their subject. A color or a request to configure CI isn't a failure.
@@ -116,7 +119,7 @@ DOC_EDIT = re.compile(
     r'\b(?:обнови(?:ть|шь|те)?|дополни(?:ть|шь|те)?|перепиш(?:и|ешь)|поправ(?:ь|ишь)|'
     r'проверь|проверить|отредактируй|напиши|составь|edit|update|review|write|draft|generate|rewrite)'
     r'(?:,? (?:пожалуйста|please),?)? '
-    r'(?:(?!(?:and|и|по|согласно|from|per|using|according|in)\b)[\w-]+ ){0,2}'
+    r'(?:(?!(?:and|и|по|согласно|from|per|using|according|in|безопасность|авторизацию|аутентификацию)\b)[\w-]+ ){0,2}'
     rf'(?:api[- ]?)?{DOC_OBJECT}\b'
     rf'(?! (?:и|and) (?:the )?{API_OBJECT}\b)')
 
@@ -331,7 +334,7 @@ def _visual_phase(text: str, excluded: list[str]) -> str:
         return 'create-design'
     if audit or re.search(
             rf'{improvement}|\b(?:(?:переделай|переработай|измени|изменить|освежи) '
-            rf'(?:дизайн|внешний вид|оформление|визуальную часть|{surface})|исправь дизайн|'
+            rf'(?:(?:дизайн|внешний вид|оформление|визуальную часть)(?! {DOC_OBJECT}\b)|{surface})|исправь дизайн|'
             r'редизайн\w*|redesign|улучши(?:ть)? (?:интерфейс|дизайн)|'
             r'improve (?:the |this )?(?:ui|dashboard|interface))\b', text):
         return 'audit-proposal'
