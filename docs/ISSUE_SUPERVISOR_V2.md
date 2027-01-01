@@ -2,9 +2,11 @@
 
 **Status: SOURCE-ONLY / BLOCKED_HOST_ISOLATION.** Do not enable as an autonomous daemon. The current code is not production-ready.
 
+[Current support decision](CLIENT_CAPABILITIES.md#sequential-delivery) — autonomous development is frozen. Preserve existing state, STOP and recovery inspection. [#570](https://github.com/MikeMoore1337/ai-development-toolkit/issues/570) closed for the original engine template. Its separate end-to-end trial remains deferred in [#589](https://github.com/MikeMoore1337/ai-development-toolkit/issues/589). Never run both controllers.
+
 ## Responsibility boundaries
 
-- Existing scripts/issue_orchestrator.py is the only GitHub Issue/PR queue authority (WIP=1).
+- In this prototype only, `scripts/issue_orchestrator.py` owns the GitHub Issue/PR queue (WIP=1). The original engine manages its own queue.
 - scripts/issue_supervisor.py is an opt-in host control prototype with private atomic state and single-process locking; it does not grant publish or merge authority based on an agent message.
 - scripts/issue_supervisor_sdk.py is an optional adapter to the official openai-codex Python SDK. Toolkit never auto-installs or invokes it on checkout.
 - Official SDK releases depend on a matching openai-codex-cli-bin package. This is part of the SDK implementation, not an instruction to run Codex CLI manually. Explicit host approval and current subscription/usage verification are mandatory.
@@ -24,9 +26,9 @@ The SDK adapter **unconditionally refuses** live execution with OS_SEPARATED_WOR
 7. The read-only `audit` CLI re-observes selected Issues, verified merged PR HEAD, exact merge SHA, a latest independent GitHub APPROVED review tied to the exact HEAD, and post-merge GitHub Actions. It only reports `QUEUE_ALL_VERIFIED` when every scope member is independently checked; empty `available` and max-issues exhaustion never prove completion.
 8. Sensitive output is not written into the audit, and no real model or API calls are made during offline tests.
 
-## One-request activation contract
+## Historical design for a single owner request
 
-The owner wants exactly one explicit, repository/branch/Issue-scoped instruction, after which a trusted host should advance automatically through `plan -> start -> worktree -> tests -> independent review -> PR -> exact-head CI -> permitted merge -> post-merge verification -> plan`. The owner must not type "continue" after each Issue; this does not confer permission over an entire unselected backlog.
+The design assumed exactly one explicit, repository/branch/Issue-scoped instruction, after which a trusted host would advance automatically through `plan -> start -> worktree -> tests -> independent review -> PR -> exact-head CI -> permitted merge -> post-merge verification -> plan`. The design avoided repeated prompts and limited work to the selected issues.
 
 Example of the intended **single owner instruction**, not an enabled command:
 
@@ -63,7 +65,9 @@ host-specific procedure, not deleting the controller state or rerunning Codex.
 
 Results distinguish `QUEUE_ALL_VERIFIED`, `QUEUE_HAS_ELIGIBLE`, `QUEUE_RUNNING` and `QUEUE_NO_ELIGIBLE_WITH_BLOCKERS`, with separate lists for closed-verified, available, waiting approval, blocked and excluded Issues.
 
-## Open acceptance gates - keep Issue #570 OPEN
+## Unmet design requirements for this prototype
+
+These historical requirements grant no authority to start a new pilot.
 
 - Actual Windows host identity split and locked-down worktree runtime, with no publisher credentials visible to the coding process.
 - Durable opt-in OS service/scheduled task, authenticated process identity, heartbeat, bounded restart, pause/resume/stop, and child-process kill.

@@ -71,7 +71,7 @@ Use only tools you have permission to connect. Check the [client and cost matrix
 - **Clients** — [ChatGPT plugin](integrations/chatgpt-plugin/README.md) · [Codex MCP](integrations/personal-mcp/README.md) · [Cursor plugin](integrations/cursor-plugin/README.md) · [DeepSeek Chat](integrations/deepseek-chat/README.md) · [DeepSeek Harness](integrations/deepseek-harness/README.md).
 - **Setup** — [Windows, Linux and macOS](docs/INTEGRATIONS.md) · [Instructions for coding agents](AGENT_START.md).
 - **Local code navigation** — [Graphify](docs/GRAPHIFY.md) is optional and works offline on code only.
-- **Experiments** — [Issue Orchestrator](docs/ISSUE_ORCHESTRATOR.md) processes one GitHub issue at a time. It does not start models in the background. [Skill Evals](docs/SKILL_EVALS.md) and [real-agent trials](docs/REAL_AGENT_PILOT.md) require a separate decision to run.
+- **[Experiments](docs/CLIENT_CAPABILITIES.md#experimental-feature-support)** — the [manual Issue Orchestrator queue](docs/ISSUE_ORCHESTRATOR.md) handles one issue at a time in an active session. [Skill Evals](docs/SKILL_EVALS.md) and [real-agent trials](docs/REAL_AGENT_PILOT.md) require a separate decision to run.
 
 ## Local MCP for coding agents
 

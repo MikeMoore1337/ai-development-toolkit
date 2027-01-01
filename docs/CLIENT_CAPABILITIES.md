@@ -1,5 +1,47 @@
 # Client capabilities, evidence and routing (Issue #68)
 
+## Experimental feature support
+
+[Русский](ru/CLIENT_CAPABILITIES.md#поддержка-экспериментальных-функций) · [Owner decision, 2027-01-01](https://github.com/MikeMoore1337/ai-development-toolkit/issues/605#issuecomment-8275378837) · [Reviewed source `3a09837`](https://github.com/MikeMoore1337/ai-development-toolkit/tree/3a098373f913c23f07a76f508257a07730653604)
+
+Use the ordinary [project workflow](EXISTING_PROJECT.md) by default. `OPT_IN` requires an explicit request for the limited function shown. `DEFERRED` keeps the trial on hold in its original issue. No trial or additional spend is authorized here. No experiment is `RECOMMENDED` by default. Source and offline checks (L1–L3), discovery (L4), invocation (L5) and measured benefit over a baseline (L6) answer different questions. None of these trials establishes an L6 gain.
+
+| Area | `OPT_IN` | `DEFERRED` | How to stop |
+| --- | --- | --- | --- |
+| [GateGuard #575](https://github.com/MikeMoore1337/ai-development-toolkit/issues/575) | [Static review](en/NATIVE_GATEGUARD_REVIEW.md) of one synthetic event | Enforcement by a trusted `PreToolUse` hook | Stop calling the reviewer. After an authorized host test, disable only its hook, restore prior trust and verify other hooks. |
+| [Issue-Orchestrator #589](https://github.com/MikeMoore1337/ai-development-toolkit/issues/589) | [Original engine template](../integrations/issue-orchestrator/README.ru.md) or a separate [manual session queue](ISSUE_ORCHESTRATOR.md) | Autonomous recovery, review and publication | Stop the active controller normally. Preserve its lock, database, worktrees and backups for recovery. |
+| [Parallel work #440](https://github.com/MikeMoore1337/ai-development-toolkit/issues/440) | [Read-only plan check](FEATURE_DELIVERY_ORCHESTRA.md) via Python or Project MCP | Autonomous parallel writes | Stop at the plan. Preserve changes and resume sequentially only after checking ownership. |
+| [Profile benefit #344](https://github.com/MikeMoore1337/ai-development-toolkit/issues/344) | [Offline paired evaluation protocol](PROFILE_BENEFIT_EVAL.md) | Live client evaluation **on HOLD** | Stop before any live run. Keep authorized records private. |
+
+### GateGuard
+
+[Static delivery #438](https://github.com/MikeMoore1337/ai-development-toolkit/issues/438#issuecomment-6720729965) (`4e37a30`) classifies input without granting permission or blocking a command. On [Windows Codex Desktop 26.1117.41037, 2026-11-23](https://github.com/MikeMoore1337/ai-development-toolkit/issues/575#issuecomment-7097925807) a separate trusted Bash callback stopped a harmless marker write before execution and `pwd` succeeded. A crash, invalid JSON and a timeout in another test callback **each allowed the write**. The host failed open in all three measured cases.
+
+With the adapter configuration, one session wrote both markers. A later denial lacked a callback identifier and both markers already existed. [Draft #591](https://github.com/MikeMoore1337/ai-development-toolkit/pull/591) (`43a1aa4`, [source CI](https://github.com/MikeMoore1337/ai-development-toolkit/actions/runs/52520516464)) is outside the reviewed main branch. Reconsider only after a separately approved Windows GUI test ties a denial to that exact adapter on a recorded build with initially absent markers, checks benign reads, tool coverage, conflicts, redaction, failures and full trust rollback, and receives independent review. Keep host permissions in force.
+
+### Sequential delivery
+
+[Toolkit #570](https://github.com/MikeMoore1337/ai-development-toolkit/issues/570) delivered the [template](https://github.com/MikeMoore1337/ai-development-toolkit/issues/589#issuecomment-6925099631) (`dc9f582`). Pin the original engine by [commit `d4a7982`](https://github.com/issue-orchestrator/issue-orchestrator/commit/d4a79824ccd806089cf3f70ec632d39b8ee255ea). The package declares `0.10.0`, but the [Git tag `v0.10.0`](https://github.com/issue-orchestrator/issue-orchestrator/compare/v0.10.0...d4a79824ccd806089cf3f70ec632d39b8ee255ea) points to a different commit. Use one controller with `WIP=1`. When the [original engine is selected](https://github.com/MikeMoore1337/ai-development-toolkit/issues/492), leave scheduling to it.
+
+[WSL2 pilot, 2026-11-16](https://github.com/MikeMoore1337/ai-development-toolkit/issues/589) used Codex CLI 0.167.0 with ChatGPT login. Pilot tasks 7 → 8 progressed, with manual publication of PR 17. Task 20 passed local tests at `cfa666c`. Three `coder_no_completion` cycles with HTTP 401 left it `parked` / `recovery-pending` without independent approval on that SHA or a PR. Task 21 never started.
+
+Reconsider after owner approval, host and backup checks, human merge and post-merge CI of pilot PR 24, and isolation checks without models. The recovery limit is **one attempt** by the original engine once those conditions hold. On failure preserve evidence and stop for upstream resolution. Require independent review of the exact SHA, native publication, CI, human merge and post-merge checks for 20 before 21, then the same checks for 21 and verified restart.
+
+The custom [Supervisor v2 and SDK adapter](ISSUE_SUPERVISOR_V2.md) duplicate scheduling and need unproven host isolation. `DEPRECATION_CANDIDATE` freezes autonomous development. Preserve STOP and recovery. Any retirement requires a consumer and state inventory, a tested migration and a separate owner decision.
+
+### Parallel work
+
+[Planning #514/#515](https://github.com/MikeMoore1337/ai-development-toolkit/issues/440#issuecomment-6563070862) (`63dba20`) checks declarations without assigning workers. A passing plan grants no file permissions. A nested path under a registered checkout can pass. [Draft #594](https://github.com/MikeMoore1337/ai-development-toolkit/pull/594) (`a502be3`) addresses this gap outside the reviewed main branch.
+
+[Windows Codex Desktop 26.1218.14179.0, 2026-12-29](https://github.com/MikeMoore1337/ai-development-toolkit/issues/605#issuecomment-8275378837) recorded 16 seconds of overlap for two V2 **read-only** reviewers on `aa747ab`. In a separate test, two top-level chats in separate worktrees were denied four cross-checkout writes. **Both wrote outside their assigned modules** in their own worktrees. Both results were rejected before integration. No speedup was measured.
+
+Keep execution with the authorized native client. Reconsider only with verified worker assignment, enforced checkout and file boundaries, review of actual changes, cancellation, recovery, safe shutdown and tests on the combined SHA. Keep shared APIs and migrations sequential.
+
+### Profile benefit
+
+[The offline protocol](https://github.com/MikeMoore1337/ai-development-toolkit/issues/325#issuecomment-6388174616) ([#309](https://github.com/MikeMoore1337/ai-development-toolkit/pull/309), `f0903be`) scores 20 records across five profiles. The [owner’s narrower pilot](https://github.com/MikeMoore1337/ai-development-toolkit/issues/344#issuecomment-6400006619) covers four synthetic tasks, one baseline and one candidate each, excluding `ui-orchestra-mobile`. [Recorded on 2026-10-25](https://github.com/MikeMoore1337/ai-development-toolkit/issues/344#issuecomment-6402292255) and still tracked by [#331](https://github.com/MikeMoore1337/ai-development-toolkit/issues/331) — **0/8**, client build unverified, `L6=NOT_MEASURED`. Eight runs cannot satisfy `--score` or establish general benefit.
+
+For this owner’s pilot, keep HOLD until separate explicit approval and verification of the Codex Desktop build, existing Plus allowance and zero additional cost. No CLI, paid API, extra credits, automatic top-ups, paid resets or personal project data. Require fresh isolated sessions, identical model, prompts, snapshot and permissions, fixed order, no Toolkit loading in the baseline, one traced profile in the candidate, private provenance and independent scoring against hidden criteria. Stop if any condition is unknown.
 
 ## Issues #297 and #343: scoped live observations (2026-10-25)
 

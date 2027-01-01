@@ -1,5 +1,7 @@
 # Native GateGuard pre-action source review (#438)
 
+[Current support and Windows results](../CLIENT_CAPABILITIES.md#gateguard) · [Русский](../ru/NATIVE_GATEGUARD_REVIEW.md)
+
 Toolkit adds a **non-executing, read-only pre-action assessment** in the existing personal MCP hooks directory:
 `integrations/personal-mcp/adt-personal/hooks/pretool_gate_review.py`. It is deliberately **not registered as a live Codex Desktop or Claude hook** and does not add a second permission controller. Compare against pinned `affaan-m/ECC@25278e7d7b6cf6e6a4e7a6c8e10f14ff22f0eb5b`, particularly `scripts/hooks/gateguard-fact-force.js`, `skills/gateguard/SKILL.md`, `hooks/hooks.json` and `hooks/codex-hooks.json`. Those upstream files require their own dependent modules, process/session state, and host-specific hook bootstrap; none are installed or executed.
 
@@ -9,7 +11,7 @@ The original Claude-style GateGuard captures `PreToolUse` events, may read trans
 
 The Toolkit Python module instead inspects **one explicit synthetic event** and outputs a bounded JSON recommendation. It reads stdin once (16 KiB maximum); it does not read a transcript, access the project, write files, execute shell commands, spawn a process, use networking, invoke a model, install hooks, alter `AGENTS.md` or create state. It recognizes exact small read-only forms (`git status`, `git diff --check`, `Get-Location`); dangerous command patterns yield `BLOCK_RECOMMENDED`; edits and unknown commands yield `REVIEW_REQUIRED`. This is **not** a comprehensive malicious-command parser. An `ALLOW_CANDIDATE` recommendation is never host authorization; owner and OS/host permissions always prevail. Event data cannot carry an approval override.
 
-The tool's output includes `host_enforcement=NOT_VERIFIED`, `blocking_effect=NONE_SOURCE_ONLY`, `hook_registered=false`, `tool_executed=false`, and `state_written=false`. Invalid input fails closed. Use only sanitized synthetic examples:
+The tool's output includes `host_enforcement=NOT_VERIFIED`, `blocking_effect=NONE_SOURCE_ONLY`, `hook_registered=false`, `tool_executed=false`, and `state_written=false`. Invalid input returns `BLOCK_RECOMMENDED` and exit code 1. A valid event can also receive `BLOCK_RECOMMENDED` with exit code 0. Neither result stops a host operation. Use sanitized synthetic input.
 
 ```text
 {"schema_version":1,"tool_name":"Bash","tool_input":{"command":"git status --short"}}
@@ -23,7 +25,7 @@ Pass JSON via stdin; no command is executed. The tool is not automatically invok
 
 ## Verification and rollback
 
-Offline unit tests cover benign reads, Windows PowerShell, destructive Git/shell commands, SQL, unknown commands, compound and nested shell forms, bad schema, duplicate event idempotence and no secret echo. No paid API, Codex CLI, Claude CLI, external ECC runtime or telemetry. Undo is removal of these optional source files/docs/tests through an ordinary reviewed PR; host settings are untouched. A separate versioned Toolkit release and interactive Windows acceptance still require their own gates.
+Offline unit tests cover benign reads, Windows PowerShell, destructive Git/shell commands, SQL, unknown commands, compound and nested shell forms, bad schema, duplicate event idempotence and no secret echo. No paid API, Codex CLI, Claude CLI, external ECC runtime or telemetry. Stop invoking the script to disable the check. It changes no host settings. A separate versioned Toolkit release and interactive Windows acceptance still require their own gates.
 
 ## Static reviewer hardening (#438, 2026-11-01)
 
@@ -45,7 +47,7 @@ Recognition now covers directly visible `git -C ... reset --hard`, `git clean --
 
 Submit one synthetic JSON event to the documented Python script's stdin to use the optional reviewer. `ALLOW_CANDIDATE` is not permission to run; `BLOCK_RECOMMENDED` is not a host-enforced denial. Regex patterns and exact allowlists are not a shell parser or proof against obfuscation. User/project/client/sandbox permissions retain precedence. To disable, stop invoking the optional script; rollback source changes through an ordinary PR, since client configurations were never changed.
 
-**Unverified boundaries:** `HOST_ENFORCEMENT=NOT_VERIFIED`, `CODEX_DESKTOP_E2E=NOT_RUN`, `WINDOWS_HOOK_TRUST=NOT_VERIFIED`, `RELEASE=NOT_PUBLISHED`. GitHub CI only tests the source-level contract. Keep #438 OPEN until an authorized host demonstrably delivers a trusted callback before execution and refuses a harmless synthetic test operation.
+**Scope of the 2026-11-01 checks.** `HOST_ENFORCEMENT=NOT_VERIFIED`, `CODEX_DESKTOP_E2E=NOT_RUN`, `WINDOWS_HOOK_TRUST=NOT_VERIFIED`, `RELEASE=NOT_PUBLISHED`. [#438](https://github.com/MikeMoore1337/ai-development-toolkit/issues/438#issuecomment-6720729965) subsequently closed for static review only. [#575](https://github.com/MikeMoore1337/ai-development-toolkit/issues/575) tracks the separate host checks.
 
 ## Additional static path and quoted-string review (#438)
 
