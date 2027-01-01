@@ -59,7 +59,7 @@ ROUTES: tuple[tuple[str, tuple[str, ...]], ...] = (
     ('ai-engineering-qa', ('rag', 'llm evaluation', 'prompt regression', 'tool use', 'проверка llm', 'тестировани ии', 'оценка модели')),
     ('performance-load-testing', ('нагрузочн', 'load test', 'latency benchmark', 'производительност тест')),
     ('dependency-maintenance', ('обнови зависимост', 'dependency update', 'upgrade packages', 'dependabot', 'renovate')),
-    ('qa-ci', ('flaky', 'нестабильн тест', 'pipeline fail', 'ci failure', 'падает ci', 'ошибк ci')),
+    ('qa-ci', ('flaky', 'нестабильн тест', 'ci failure', 'падает ci', 'ошибк ci')),
     ('qa-ui', ('e2e', 'playwright', 'ui test', 'тест ui', 'тест интерфейс', 'браузерн тест')),
     ('qa-python', ('pytest', 'python тест', 'тест python', 'тест api на python')),
     ('qa-contract', ('contract test', 'контрактн тест', 'совместимост api')),
@@ -86,15 +86,39 @@ API_OBJECT = r'(?:(?:rest(?:ful)?|graphql)[ -]api|api|graphql|grpc)'
 UI_TEST_OBJECT = re.compile(
     r'\b(?:ui|(?:user )?interface)[ ‑-](?:tests?|testing|тест(?:ы|а|ов|ам|ами|ах|ирование|ирования)?)\b')
 # A code review must name its object. Reviewing a UI or a test suite is a different task.
-REVIEW_OBJECT = r'(?:pr|pull[ -]request|diff|дифф?|пул[ -]?реквест)'
+REVIEW_OBJECT = (r'(?:pr|pull[ -]request|diff|дифф?|пул[ -]?реквест)'
+                 r'(?![ -](?:checks?|pipeline|workflow|status|logs?|проверк\w*)\b)')
 CODE_REVIEW = re.compile(
-    rf'\b(?:(?:review|inspect|check|ревью|отревьюй|проревьюй|проверь|посмотри|проверка) '
-    rf'(?:(?:of|the|this|my|our|этот|мой|текущий) ){{0,3}}{REVIEW_OBJECT}'
+    r'\b(?:(?:review|inspect|check|ревью|отревьюй|проревьюй|проверь|посмотри|проверка|глянь|оцени|'
+    r'look at|concerns (?:with|about)|think (?:of|about)|взгляд на|думаешь (?:о|об)|как тебе) '
+    rf'(?:(?:of|the|this|my|our|этот|этом|мой|текущий) ){{0,3}}{REVIEW_OBJECT}'
+    r'|(?:глянь|посмотри|оцени|проверь) (?:код|изменения)(?=$|[,.:;!?]| перед слиянием\b)'
+    r'|review this without (?:making changes|editing)'
     rf'|{REVIEW_OBJECT}(?: #?\d+)? (?:review|ревью)|code[ -]review|ревью кода)\b')
 CODE_CHANGE = re.compile(
-    r'\b(?:исправь|поправь|почини|отредактируй|внеси правки|apply fixes|'
+    r'\b(?:исправь|поправь|почини|отредактируй|внеси (?:правки|изменения)|apply fixes|'
+    r'(?:^|(?:and|then|и|затем) )(?:implement|реализуй)|'
+    r'(?:and|then) (?:edit|modify|fix|(?:make|apply) (?:the |requested )?changes)|'
     r'(?:fix|edit|modify|patch) (?:the |this |any )?(?:code|bugs?|errors?|issues?|defects?|it|pr|files?))\b')
 REVIEW_GUIDANCE = 'Read-only code review. Report findings and evidence. Do not edit files.'
+
+# Bind failure states to their subject. A color or a request to configure CI isn't a failure.
+CI_SUBJECT = r'(?:ci|пайплайн|сборка|workflow|(?<!data )pipeline|build|github (?:actions|checks)|проверки pr)'
+CI_FAILURE = re.compile(
+    rf'\b(?:{CI_SUBJECT} (?:красн(?:ый|ая|ые)|упал[аи]?|сломал(?:ся|ась|ись)|не проход(?:ит|ят)|'
+    r'(?:(?:is|are|has|have) )?fail(?:s|ed|ing)?|(?:is|are) (?:red|broken)|went red)'
+    rf'|(?:упал[аи]?|не проход(?:ит|ят)|сбо[йя](?: в)?|падени[ея]) {CI_SUBJECT}'
+    r'|red ci (?:job|run))\b')
+
+# Only the noun is public match evidence. Keep intervening user words out of matched.
+DOC_OBJECT = rf'(?:документац\w*|documentation|readme|docs|описание {API_OBJECT})'
+DOC_EDIT = re.compile(
+    r'\b(?:обнови(?:ть|шь|те)?|дополни(?:ть|шь|те)?|перепиш(?:и|ешь)|поправ(?:ь|ишь)|'
+    r'проверь|проверить|отредактируй|напиши|составь|edit|update|review|write|draft|generate|rewrite)'
+    r'(?:,? (?:пожалуйста|please),?)? '
+    r'(?:(?!(?:and|и|по|согласно|from|per|using|according|in)\b)[\w-]+ ){0,2}'
+    rf'(?:api[- ]?)?{DOC_OBJECT}\b'
+    rf'(?! (?:и|and) (?:the )?{API_OBJECT}\b)')
 
 
 def _restricted_method(method: str, restriction: str) -> str:
@@ -115,8 +139,10 @@ RESTRICTED_INPUT_RU = _restricted_method(
     r'(?:(?:использ|задейств)(?:овать|у\w+)|применя\w+)', rf'(?:одну )?{EXCLUSIVE_RU}')
 # Bound Russian stems at the start of a word. Service availability is an operational concern.
 PROFILE_PATTERNS = {
+    'qa-ci': CI_FAILURE,
+    'docs-technical': re.compile(rf'\b(?:docs|описание {API_OBJECT})\b'),
     'accessibility-qa': re.compile(
-        r'\b(?:доступност\w*\b(?! (?:сервис|сервер|api|сайт|систем|эндпоинт))|'
+        r'\b(?:для слабовидящих|доступност\w*\b(?! (?:сервис|сервер|api|сайт|систем|эндпоинт))|'
         r'клавиатурн\w+ навигац\w*|с (?:одной )?клавиатуры|через клавиатуру|'
         rf'(?:{EXCLUSIVE_RU}|одной(?: {EXCLUSIVE_RU})?) клавиатур(?:ой|ою)(?! и мышью\b)|'
         rf'{RESTRICTED_INPUT_RU} (?:одну )?клавиатуру(?! и мышь\b)|'
@@ -124,8 +150,13 @@ PROFILE_PATTERNS = {
         rf'{INPUT_METHOD} {KEYBOARD} (?:alone|only|exclusively|solely|{NO_MOUSE}))\b'),
     'observability-sre': re.compile(
         r'\b(?:алерт\w*|(?:недоступ\w*|сбо[йяеию]\w*) (?:в (?:работе )?)?(?:api|сервис\w*|сервер\w*)|'
-        r'(?:сервис\w*|api|сервер\w*) (?:упал\w*|не работа\w*|недоступ\w*)|'
-        r'(?:service|api) (?:is )?unavailable)\b'),
+        r'(?:сервис\w*|api|сервер\w*|сайт|эндпоинт|продакшен|production) '
+        r'(?:упал\w*|не работа\w*|недоступ\w*|завис|не отвечает|перестал (?:отвечать|открываться)|'
+        r'отвечает (?:с кодом )?50[234])|'
+        r'(?:service|server|api|endpoint|production|website) (?:is |has )?'
+        r'(?:unavailable|unreachable|down|(?:stopped|not) responding)|'
+        r'запросы (?:завершаются по тайм-?ауту|зависают)|requests (?:are timing|time) out|'
+        r'(?:появляться|появились) ошибки 50[234])\b'),
 }
 NO_INSTALL = re.compile(
     r"\b(?:guidance[ _-]only|reference[ _-]only|no[ -]install(?:ation|s)?|"
@@ -294,10 +325,15 @@ def _visual_phase(text: str, excluded: list[str]) -> str:
     # Keep an independent creation request in either order. The noun in
     # "review the design" must not double as an imperative to design a page.
     creation_text = text[:audit.start()] + ' # ' + text[audit.end():] if audit else text
-    if _visual_creation(creation_text):
+    surface = r'(?:интерфейс|экран|страницу|форму(?! (?:ответа|запроса|данных)\b)|карточку)'
+    improvement = rf'\bсделай (?:{surface} удобнее|удобнее {surface})\b'
+    if _visual_creation(re.sub(improvement, ' # ', creation_text)):
         return 'create-design'
-    if audit or re.search(r'\b(?:редизайн\w*|redesign|улучши(?:ть)? (?:интерфейс|дизайн)|'
-                          r'improve (?:the |this )?(?:ui|dashboard|interface))\b', text):
+    if audit or re.search(
+            rf'{improvement}|\b(?:(?:переделай|переработай|измени|изменить|освежи) '
+            rf'(?:дизайн|внешний вид|оформление|визуальную часть|{surface})|исправь дизайн|'
+            r'редизайн\w*|redesign|улучши(?:ть)? (?:интерфейс|дизайн)|'
+            r'improve (?:the |this )?(?:ui|dashboard|interface))\b', text):
         return 'audit-proposal'
     # A surface name alone can locate a test or a small correction. Desktop
     # may also summarize a creation request as a noun phrase without a verb.
@@ -369,7 +405,8 @@ def _excluded_names(clauses: list[str], names: set[str]) -> set[str]:
 
 def has_build_intent(text: str) -> bool:
     """Distinguish code implementation from commands that only create tests."""
-    without_test_commands = text
+    # "The build failed" names an artifact, not a command to build a feature.
+    without_test_commands = CI_FAILURE.sub(' ', text) if 'build' in text else text
     for term in TEST_ONLY_ACTIONS:
         if term[0].isascii():
             without_test_commands = re.sub(r'(?<!\w)' + re.escape(term) + r'\w*', ' ', without_test_commands)
@@ -1297,15 +1334,11 @@ class Toolkit:
                 deferred = engineering + ([specific_qa] if specific_qa else [])
                 deferred = list(dict.fromkeys(x for x in deferred if x != 'ui-orchestra'))
             elif ('docs-technical' in matches and not building and
+                  (not change or DOC_EDIT.match(text, change.start())) and
+                  ('security-engineering' not in matches or
+                   (DOC_EDIT.match(text) and not re.search(r'\b(?:и|and)\b', text))) and
                   not (set(matches) - {'docs-technical', 'backend', 'frontend',
-                                       'codex-feature'}) and
-                  re.search(
-                      r'(?<!\w)(?:обнови|обновить|дополни|проверь|проверить|'
-                      r'отредактируй|напиши|составь|edit|update|review|write|draft)\s+'
-                      r'(?:\S+\s+){0,2}(?:api[- ]?)?'
-                      r'(?:документац\w*|documentation|readme|docs)(?!\w)',
-                      text,
-                  )):
+                                       'security-engineering', 'codex-feature'}) and DOC_EDIT.search(text)):
                 # An API mention inside a documentation-only request is not
                 # sufficient evidence to eagerly load backend engineering.
                 chosen = 'docs-technical'

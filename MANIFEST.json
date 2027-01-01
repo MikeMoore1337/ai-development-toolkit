@@ -808,7 +808,9 @@
       "issue": 604,
       "command": "python scripts/verify_mcp_routing.py",
       "report_schema": 1,
-      "paraphrases": "fixtures/mcp_paraphrases.json"
+      "paraphrases": "fixtures/mcp_paraphrases.json",
+      "pair_language": "fixture_column",
+      "hypotheses_blocking": false
     },
     "decision_schema_version": 1,
     "diagnostics": {
