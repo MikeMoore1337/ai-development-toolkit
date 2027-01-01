@@ -13828,6 +13828,26 @@
       "notes": "No third-party runtime, raw transcript, auto hook, paid model or client installation; source-only Git metadata checkpoint."
     },
     {
+      "id": "setup-guides-tests-test-setup-guides-py",
+      "path": "tests/test_setup_guides.py",
+      "name": "test_setup_guides.py",
+      "kind": "test",
+      "author": "Toolkit maintainers (AI-assisted, claimed)",
+      "origin": "original",
+      "source_url": null,
+      "source_reference": null,
+      "source_revision": null,
+      "license": "MIT",
+      "distribution_basis": "Repository MIT declaration. Chain of title not independently verified.",
+      "attribution_required": false,
+      "attribution_path": null,
+      "status": "documented",
+      "evidence": "tests/test_setup_guides.py",
+      "last_reviewed": "2027-01-01",
+      "distribution": "included",
+      "notes": "Original offline regression checks for #627 and #628. Uses local MCP tools, temporary project configurations and source manifests to check both languages."
+    },
+    {
       "id": "skill-candidate-review-tests-test-skill-candidate-review-py",
       "path": "tests/test_skill_candidate_review.py",
       "name": "test_skill_candidate_review.py",

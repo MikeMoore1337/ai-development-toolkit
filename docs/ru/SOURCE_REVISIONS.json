@@ -187,7 +187,7 @@
     {
       "source": "docs/MCP_INSTALL.md",
       "translation": "docs/ru/MCP_INSTALL.md",
-      "source_sha256": "2f70c6ce1ece286e5bc2526c662ca904efb0ed0f20f57bb923bd0e01d9c6f3da"
+      "source_sha256": "4591811bddf2bd22c779d1455fde30ac13ab99c6fcd273072087b413fe7b06a2"
     },
     {
       "source": "docs/MCP_SECURITY_SCAN.md",
@@ -203,6 +203,11 @@
       "source": "docs/OBSERVABILITY_SRE.md",
       "translation": "docs/ru/OBSERVABILITY_SRE.md",
       "source_sha256": "7f879c0245a712d4f262eb7cae07079e389efa083417ca05728cdeb087a7a556"
+    },
+    {
+      "source": "docs/ONE_COMMAND_SETUP.md",
+      "translation": "docs/ru/ONE_COMMAND_SETUP.md",
+      "source_sha256": "e08636015b4835f9a9f8f5168956fb7d7a179c6d99903b548155fdb3854cbb74"
     },
     {
       "source": "docs/ORCHESTRATION_PILOT.md",
