@@ -177,14 +177,18 @@ class CursorPluginContract(unittest.TestCase):
                 with self.subTest(command=command):
                     self.assertTrue(detected(command))
             self.assertTrue(detected("py", ["-3.12", "-u", *args], type="stdio"))
-            self.assertTrue(detected("python3", ["-X", "utf8", *args]))
+            for flags in (["-X", "utf8", "-u"], ["-u", "-X", "utf8"], ["-Bu"],
+                          ["-W", "ignore"], ["-Xutf8", "--"]):
+                with self.subTest(flags=flags):
+                    self.assertTrue(detected("python3", [*flags, *args]))
             for invalid in ("python2", "python3x", "python3.12.bak", "not-python3", "sh", None):
                 with self.subTest(command=invalid):
                     self.assertFalse(detected(invalid))
             self.assertFalse(detected("python3", name="other"))
             self.assertFalse(detected("python3", type="http"))
-            for invalid in (None, {}, [1, *args], args[:-1], [*args[:-1], ""],
-                            ["other.py", *args], ["-c", *args], [*args, "--check"]):
+            for invalid in (None, {}, [1, *args], args[:-1], [*args[:-1], ""], ["-X", *args],
+                            ["other.py", *args], ["-c", *args], ["-um", *args], ["-c/adt_mcp.py", *args[1:]],
+                            [*args, "--check"]):
                 with self.subTest(arguments=invalid):
                     self.assertFalse(detected("python", invalid))
 

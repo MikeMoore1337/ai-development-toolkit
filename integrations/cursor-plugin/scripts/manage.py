@@ -50,11 +50,20 @@ def global_adt_mcp() -> tuple[str, Path, Path] | None:
     *options, script, flag, source = args
     if name in {"py", "py.exe"} and options and re.fullmatch(r"-3(?:\.[0-9]+)?", options[0]):
         options = options[1:]
-    if options[:2] == ["-X", "utf8"]:
-        options = options[2:]
-    if any(option not in {"-u", "-B", "-E", "-s", "-O", "-OO", "-Xutf8"} for option in options):
+    if options[-1:] == ["--"]:
+        options.pop()
+    # -X and -W consume a value, including when preceded by other flags.
+    # Never accept an alternate entry point (-c, -m or a different script).
+    flags = iter(options)
+    for option in flags:
+        if option in {"-X", "-W"}:
+            if next(flags, None) is None:
+                return None
+        elif not re.fullmatch(r"-(?:[bBdEIOPqsSuv]+|[WX].+)", option):
+            return None
+    if script.startswith("-") or Path(script).name.lower() != "adt_mcp.py":
         return None
-    if Path(script).name.lower() != "adt_mcp.py" or flag != "--source" or source.startswith("-"):
+    if flag != "--source" or source.startswith("-"):
         return None
     return cmd, Path(script), Path(source)
 
