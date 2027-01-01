@@ -30,6 +30,17 @@ def isolated_profile(root):
                 XDG_DATA_HOME=str(root / "data"), LOCALAPPDATA=str(root / "Local"))
 
 
+def local_server(root):
+    server = root / "ADT MCP" / "adt_mcp.py"
+    server.parent.mkdir()
+    server.write_text("raise SystemExit('doctor must not start the server')\n", encoding="utf-8")
+    server.with_name("adt_discovery.py").touch()
+    source = root / "Toolkit source"
+    source.mkdir()
+    (source / "MANIFEST.json").write_text("{}", encoding="utf-8")
+    return server, source
+
+
 class CursorPluginContract(unittest.TestCase):
     def test_manifest_and_mcp(self):
         manifest = json.loads((PLUGIN / ".cursor-plugin" / "plugin.json").read_text(encoding="utf-8"))
@@ -234,14 +245,97 @@ class CursorPluginContract(unittest.TestCase):
                     adapter.perform_install(PLUGIN, target, Path(scratch) / "state", reuse_global_mcp=True)
             self.assertFalse(target.exists())
 
+    def test_bundled_command_uses_installing_python_and_handles_legacy_update(self):
+        with tempfile.TemporaryDirectory() as scratch:
+            root = Path(scratch).resolve()
+            server, source = local_server(root)
+            env = isolated_profile(root)
+            bindir = root / "Python bin"
+            bindir.mkdir()
+            env.update(PATH=str(bindir), ADT_PERSONAL_MCP=str(server), ADT_TOOLKIT_SOURCE=str(source))
+            executable = Path(sys.executable)
+            if os.name != "nt":
+                executable = bindir / "python3"
+                executable.symlink_to(sys.executable)
+            target = root / ".cursor" / "plugins" / "local" / "ai-development-toolkit"
+            config = target / "mcp.json"
+            template = (PLUGIN / "mcp.json").read_bytes()
+            with patch.object(sys, "executable", str(executable)):
+                self.assertEqual(self.run_manager("install", "--apply", env=env)[0], 0)
+                self.assertEqual(self.run_manager("update", "--apply", env=env)[1]["status"], "ALREADY_CURRENT")
+            entry = json.loads(config.read_bytes())["mcpServers"]["adt-personal"]
+            self.assertEqual(Path(entry["command"]), executable)
+            self.assertEqual((PLUGIN / "mcp.json").read_bytes(), template)
+            args = [arg.replace("${CURSOR_PLUGIN_ROOT}", str(target)) for arg in entry["args"]]
+            check = subprocess.run([entry["command"], *args, "--doctor"], env=env,
+                                   capture_output=True, text=True, timeout=15, check=True)
+            self.assertEqual(json.loads(check.stdout)["status"], "READY")
+            self.assertEqual(self.run_manager("doctor", env=env)[1]["mcp"]["status"], "READY")
+            if os.name != "nt":
+                executable.unlink()
+                self.assertEqual(self.run_manager("doctor", env=env)[1]["mcp"]["status"], "BLOCKED")
+
+            # Reproduce an intact pre-upgrade installation that still specifies bare python.
+            config.write_bytes(template)
+            adapter = load_manager()
+            marker = target / adapter.MARKER
+            data = json.loads(marker.read_bytes())
+            data["files"]["mcp.json"] = adapter.digest(config)
+            adapter.write_json(marker, data)
+            code, info = self.run_manager("doctor", env=env)
+            self.assertEqual((code, info["status"], info["mcp"]["status"]), (0, "MANAGED_CLEAN", "BLOCKED"))
+            self.assertIn("update", info["mcp"]["reason"])
+            self.assertEqual(self.run_manager("update", env=env)[1]["status"], "PREVIEW")
+            self.assertEqual(config.read_bytes(), template)
+            self.assertEqual(self.run_manager("update", "--apply", env=env)[1]["status"], "UPDATED")
+            self.assertEqual(self.run_manager("doctor", env=env)[1]["mcp"]["status"], "READY")
+            self.assertEqual(self.run_manager("rollback", "--apply", env=env)[1]["status"], "RESTORED_PREVIOUS")
+            self.assertEqual(config.read_bytes(), template)
+
+    def test_doctor_checks_global_paths_without_launching_registered_command(self):
+        with tempfile.TemporaryDirectory() as scratch:
+            root = Path(scratch).resolve()
+            server, source = local_server(root)
+            env = isolated_profile(root)
+            env.update(ADT_PERSONAL_MCP=str(root / "absent.py"), ADT_TOOLKIT_SOURCE=str(root / "absent"))
+            config = root / ".cursor" / "mcp.json"
+            config.parent.mkdir()
+            entry = {"command": sys.executable, "args": [str(server), "--source", str(source)]}
+
+            def register():
+                config.write_text(json.dumps({"mcpServers": {"ai-development-toolkit": entry}}), encoding="utf-8")
+
+            register()
+            self.assertEqual(self.run_manager("install", "--reuse-global-mcp", "--apply", env=env)[0], 0)
+            code, info = self.run_manager("doctor", env=env)
+            self.assertEqual((code, info["mcp"]["status"]), (0, "READY"))
+            self.assertEqual(info["mcp"]["mcp_invocation"], "NOT_RUN")
+            self.assertEqual(info["cursor_mcp_invocation"], "NOT_VERIFIED")
+            self.assertTrue(info["global_adt_mcp_registered"])
+            entry["args"][0] = "relative/adt_mcp.py"
+            register()
+            self.assertIn("absolute", self.run_manager("doctor", env=env)[1]["mcp"]["reason"])
+            entry["args"][0] = str(server)
+            register()
+            server.with_name("adt_discovery.py").unlink()
+            self.assertIn("adt_discovery.py", self.run_manager("doctor", env=env)[1]["mcp"]["reason"])
+            server.with_name("adt_discovery.py").touch()
+            (source / "MANIFEST.json").unlink()
+            self.assertEqual(self.run_manager("doctor", env=env)[1]["mcp"]["status"], "BLOCKED")
+            (source / "MANIFEST.json").touch()
+            entry["command"] = str(root / "missing" / "python3")
+            register()
+            self.assertEqual(self.run_manager("doctor", env=env)[1]["mcp"]["status"], "BLOCKED")
+            config.unlink()
+            env.update(ADT_PERSONAL_MCP=str(server), ADT_TOOLKIT_SOURCE=str(source))
+            _, info = self.run_manager("doctor", env=env)
+            self.assertFalse(info["global_adt_mcp_registered"])
+            self.assertEqual(info["mcp"]["status"], "BLOCKED")
+
     def test_launcher_doctor_does_not_start_server(self):
         with tempfile.TemporaryDirectory() as scratch:
             root = Path(scratch)
-            server = root / "adt_mcp.py"
-            server.write_text("raise SystemExit('server must not be executed')\n", encoding="utf-8")
-            source = root / "source"
-            source.mkdir()
-            (source / "MANIFEST.json").write_text("{}", encoding="utf-8")
+            server, source = local_server(root)
             env = os.environ.copy()
             env["ADT_PERSONAL_MCP"] = str(server.resolve())
             env["ADT_TOOLKIT_SOURCE"] = str(source.resolve())
