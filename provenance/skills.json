@@ -6320,10 +6320,10 @@
       "attribution_path": null,
       "status": "documented",
       "evidence": "docs/PUBLICATION_POLICY.md",
-      "last_reviewed": "2026-10-21",
+      "last_reviewed": "2027-01-01",
       "distribution": "included",
       "distribution_basis": "New SVG drawn specifically for this repository; no third-party art incorporated; permission to publish subject to owner visual and release review",
-      "notes": "Visual candidate from PR #178; not part of previously owner-approved assets/branding/ PNG snapshots. Do not treat draft review as final release approval."
+      "notes": "Updated README diagram showing code, instructions and verification. Original SVG for documentation only. Approved PNG snapshots under assets/branding/ are unchanged. Release approval is separate."
     },
     {
       "id": "asset-docs-visuals-social-preview-proposal-svg",
@@ -6340,10 +6340,10 @@
       "attribution_path": null,
       "status": "documented",
       "evidence": "docs/PUBLICATION_POLICY.md",
-      "last_reviewed": "2026-10-21",
+      "last_reviewed": "2027-01-01",
       "distribution": "included",
-      "distribution_basis": "New SVG composed for the Toolkit presentation; no imported third-party image; owner publication review pending",
-      "notes": "Draft visual proposal only. Does not update GitHub repository social preview settings or protected social-preview.png."
+      "distribution_basis": "Original SVG for the Toolkit repository. No third-party artwork. Separate review applies to release artifacts.",
+      "notes": "Source for the 1280 x 640 repository card. GitHub settings use a separate PNG export. The protected assets/branding/social-preview.png snapshot is unchanged."
     },
     {
       "id": "documentation-docs-windows-publishing-md",

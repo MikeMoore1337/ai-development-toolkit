@@ -7,14 +7,14 @@ Toolkit подготавливает **содержимое репозитори
 ## Раздел About (справа на странице GitHub)
 
 - **Название репозитория:** `ai-development-toolkit`
-- **Описание:** `Portable agent skills, QA workflows, specialist roles and tools for reliable AI-assisted development.`
-- **Сайт:** оставить пустым до появления официального сайта проекта.
-- **Темы (предложение):** `ai-agents`, `agent-skills`, `ai-development`, `codex`, `claude-code`, `developer-tools`, `qa-automation`, `software-testing`, `prompt-engineering`, `agentic-workflows`.
+- **Описание:** `Reusable skills, specialist roles and QA workflows for AI coding agents. Start in chat or connect Toolkit to Codex, Claude Code or Cursor.`
+- **Сайт:** https://adt.mikemoore.top/
+- **Темы (предложение):** `agent-skills`, `agentic-workflows`, `ai-agents`, `ai-development`, `claude-code`, `codex`, `developer-tools`, `prompt-engineering`, `qa-automation`, `software-testing`, `mcp`, `cursor`
 
 ## Оформление и настройки
 
 1. **README:** `README.md` автоматически отображается на главной странице репозитория.
-2. **Изображение предпросмотра:** откройте `Settings → General → Social preview → Edit` и загрузите `assets/branding/social-preview.png` (1280 × 640).
+2. **Изображение предпросмотра.** Экспортируйте [карточку GitHub](../visuals/social-preview-proposal.svg) в PNG размером 1280 × 640. В разделе `Settings → General → Social preview → Edit` загрузите файл. Сохраните прежний снимок `assets/branding/social-preview.png` без изменений.
 3. **Закрепление в профиле:** при необходимости добавьте репозиторий через `Customize your pins` в своём профиле GitHub.
 4. **Релизы:** публикуйте GitHub Release только для точного проверенного Git-тега, после обязательного CI и **отдельного согласования прав на конкретное дерево исходников**. Имя ZIP, слияние PR и номер в README не подтверждают факт публикации. См. [процедуру выпуска](RELEASE_PROCESS.md).
 5. **Сообщество:** включите Issues и Discussions, если планируете взаимодействовать с участниками; шаблоны и руководство по вкладу находятся в `.github`.
