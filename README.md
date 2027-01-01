@@ -1,37 +1,43 @@
-# AI Development Toolkit
+<div align="center">
 
-**English** · [Русский](README.ru.md)
+[![AI Development Toolkit · Skills, roles and verification](docs/visuals/hero-evidence.svg)](docs/BEGINNER_START.md)
+
+**AI Development Toolkit** helps you brief a coding agent, choose instructions for the task and verify the resulting changes.
+
+**English** · [Русский](README.ru.md) · [Website](https://adt.mikemoore.top/) · [Catalog](docs/SKILLS_CATALOG.md) · [Installation](#quick-start) · [Releases](https://github.com/MikeMoore1337/ai-development-toolkit/releases/latest)
+
+[![CI](https://github.com/MikeMoore1337/ai-development-toolkit/actions/workflows/validate.yml/badge.svg)](https://github.com/MikeMoore1337/ai-development-toolkit/actions/workflows/validate.yml)
+
+</div>
 
 ## Start with the task
 
-Toolkit is a library of instructions for AI-assisted development and testing.
+Choose one route. The first two work without installation.
 
-1. **[Chat without a terminal](docs/BEGINNER_START.md)** — describe your idea. Leave out secrets and personal data.
-2. **[Project already open](docs/EXISTING_PROJECT.md)** — send the request below. No installation or profile selection required.
-3. **[Local installation](#quick-start)** — choose your client, preview the files and approve changes before applying them.
+| Where you work | First step |
+| --- | --- |
+| [In a chat](docs/BEGINNER_START.md) | Describe the outcome and share a sanitized example. |
+| [In an open project](docs/EXISTING_PROJECT.md) | Check that the agent can read your files. Copy the request below and replace the first line. |
+| [Locally with installed skills](#quick-start) | Pick a profile and preview the files before applying changes. |
 
 ### First request for an open project
 
-Check that the agent can read the right folder. Replace the first line with your task.
-
 ```text
-Fix this project's failing API test.
-Use the GitHub repository
-MikeMoore1337/ai-development-toolkit
-as a reference only. No installs
-or paid services. Find the cause,
-fix it and run the relevant tests.
-Report what passed, failed or
-could not be checked.
+Fix the failing API test in this project.
+Use MikeMoore1337/ai-development-toolkit on GitHub as a reference only.
+Do not install tools or connect paid services.
+Reproduce the failure, explain the cause, make a minimal fix
+and run the relevant tests. Show the files you changed and the results.
+List anything you could not verify separately.
 ```
 
-Project permissions still apply. Keep your code, logs and reports in your project. A link gives the agent no extra access. See [client permissions and costs](docs/CLIENT_ROUTE_SECURITY_MATRIX.md) before connecting tools.
+A link to Toolkit gives the agent no extra access. Keep code and reports in your project. Check [permissions and costs](docs/CLIENT_ROUTE_SECURITY_MATRIX.md) before connecting tools.
 
-[Integrations and experiments](#integrations-and-experiments) · [Documentation](#documentation) · [Latest release](https://github.com/MikeMoore1337/ai-development-toolkit/releases/latest)
+[Integrations and experiments](#integrations-and-experiments) · [Profile selection](#choose-your-workflow) · [Documentation](#documentation)
 
 ## What this looks like in practice
 
-These are **illustrative workflows, not claimed real-world test runs**.
+These examples show what to ask for. Run the actual checks in your own project.
 
 | Starting request | Relevant path | Check before calling it done |
 | :--- | :--- | :--- |
@@ -41,11 +47,7 @@ These are **illustrative workflows, not claimed real-world test runs**.
 
 ## What's inside?
 
-[![AI Development Toolkit: skills, roles, build, test and human review](docs/visuals/hero-evidence.svg)](docs/BEGINNER_START.md)
-
-[![CI](https://github.com/MikeMoore1337/ai-development-toolkit/actions/workflows/validate.yml/badge.svg)](https://github.com/MikeMoore1337/ai-development-toolkit/actions/workflows/validate.yml)
-
-**Reusable skills** for Frontend, Backend, Fullstack, QA, security, operations and UX/UI; **specialist roles**; and **task-focused profiles** for supported coding clients. [Explore the current catalog](docs/SKILLS_CATALOG.md) rather than relying on counts embedded in graphics. The [compatibility matrix](docs/CLIENT_COMPATIBILITY.md) distinguishes documented support from confirmed live execution.
+A **skill** describes how to do a task. A **role** defines an agent’s responsibilities. A **profile** groups skills for installation. Browse the [catalog](docs/SKILLS_CATALOG.md) and check the [compatibility matrix](docs/CLIENT_COMPATIBILITY.md) for evidence from specific clients.
 
 [Curated engineering and QA packs](docs/CURATED_SKILL_PACKS.md) · [How skills are evaluated](docs/SKILL_EVALS.md) · [Make Feature](docs/MAKE_FEATURE_INTEGRATION.md) · [Clear Voice](docs/CLEAR_VOICE_INTEGRATION.md)
 
@@ -68,10 +70,10 @@ These are **illustrative workflows, not claimed real-world test runs**.
 
 Use only tools you have permission to connect. Check the [client and cost matrix](docs/CLIENT_ROUTE_SECURITY_MATRIX.md) before enabling a paid service, sharing files or changing client settings.
 
-- **Clients** — [ChatGPT plugin](integrations/chatgpt-plugin/README.md) · [Codex MCP](integrations/personal-mcp/README.md) · [Cursor plugin](integrations/cursor-plugin/README.md) · [DeepSeek Chat](integrations/deepseek-chat/README.md) · [DeepSeek Harness](integrations/deepseek-harness/README.md).
-- **Setup** — [Windows, Linux and macOS](docs/INTEGRATIONS.md) · [Instructions for coding agents](AGENT_START.md).
-- **Local code navigation** — [Graphify](docs/GRAPHIFY.md) is optional and works offline on code only.
-- **[Experiments](docs/CLIENT_CAPABILITIES.md#experimental-feature-support)** — the [manual Issue Orchestrator queue](docs/ISSUE_ORCHESTRATOR.md) handles one issue at a time in an active session. [Skill Evals](docs/SKILL_EVALS.md) and [real-agent trials](docs/REAL_AGENT_PILOT.md) require a separate decision to run.
+- **Clients** - [ChatGPT plugin](integrations/chatgpt-plugin/README.md) · [Codex MCP](integrations/personal-mcp/README.md) · [Cursor plugin](integrations/cursor-plugin/README.md) · [DeepSeek Chat](integrations/deepseek-chat/README.md) · [DeepSeek Harness](integrations/deepseek-harness/README.md).
+- **Setup** - [Windows, Linux and macOS](docs/INTEGRATIONS.md) · [Instructions for coding agents](AGENT_START.md).
+- **Local code navigation** - [Graphify](docs/GRAPHIFY.md) is optional and works offline on code only.
+- **[Experiments](docs/CLIENT_CAPABILITIES.md#experimental-feature-support)** - the [manual Issue Orchestrator queue](docs/ISSUE_ORCHESTRATOR.md) handles one issue at a time in an active session. [Skill Evals](docs/SKILL_EVALS.md) and [real-agent trials](docs/REAL_AGENT_PILOT.md) require a separate decision to run.
 
 ## Local MCP for coding agents
 
@@ -156,15 +158,14 @@ See the [complete catalog](docs/SKILLS_CATALOG.md) and [safe client migration](d
 The diagram shows the optional local installation path.
 
 ```mermaid
-flowchart LR
-    A[Your task] --> B[Select a profile]
-    B --> C[Install relevant skills]
-    C --> D[AI coding agent]
-    D --> E[Code and tests]
-    E --> F[Review and evidence]
-    F --> G[Human release decision]
-    H[Project rules] -. govern .-> D
-    H -. govern .-> G
+flowchart TD
+    A["Task"] --> B["Preview a profile"]
+    B --> C["Install approved skills"]
+    C --> D["Agent edits and tests"]
+    P["Project rules"] -.-> D
+    D --> R["Review the diff and results"]
+    R --> H["Human release decision"]
+    P -.-> H
 ```
 
 **Project-specific instructions and explicit approval gates always take precedence.** Do not enable `feature-delivery` and `make-feature` as simultaneous controllers for the same task. Validation of a skill's metadata is not evidence of its safety or performance in a real agent session.
