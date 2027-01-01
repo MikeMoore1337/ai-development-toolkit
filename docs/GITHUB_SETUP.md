@@ -7,14 +7,14 @@ The Toolkit prepares the repository's **content**, not its GitHub account settin
 ## About (right sidebar)
 
 - **Repository name:** `ai-development-toolkit`
-- **Description:** `Portable agent skills, QA workflows, specialist roles and tools for reliable AI-assisted development.`
-- **Website:** leave blank until an official project site exists
-- **Topics** (suggested): `ai-agents`, `agent-skills`, `ai-development`, `codex`, `claude-code`, `developer-tools`, `qa-automation`, `software-testing`, `prompt-engineering`, `agentic-workflows`
+- **Description:** `Reusable skills, specialist roles and QA workflows for AI coding agents. Start in chat or connect Toolkit to Codex, Claude Code or Cursor.`
+- **Website:** https://adt.mikemoore.top/
+- **Topics** (suggested): `agent-skills`, `agentic-workflows`, `ai-agents`, `ai-development`, `claude-code`, `codex`, `developer-tools`, `prompt-engineering`, `qa-automation`, `software-testing`, `mcp`, `cursor`
 
 ## Appearance
 
 1. **README**: `README.md` is automatically rendered on the repository homepage.
-2. **Social preview**: open **Settings → General → Social preview → Edit** and upload `assets/branding/social-preview.png` (1280 × 640).
+2. **Social preview.** Export the [GitHub card](visuals/social-preview-proposal.svg) as a 1280 × 640 PNG. Upload it under `Settings → General → Social preview → Edit`. Keep the older `assets/branding/social-preview.png` snapshot intact.
 3. **Featured repository**: pin the repository from your GitHub profile's **Customize your pins** if desired.
 4. **Releases**: create a GitHub Release only with an exact checked Git tag, required CI and separate owner rights approval for the *exact source artifact*. A ZIP filename, PR merge or README version is not evidence of a published GitHub Release. See [release procedure](RELEASE_PROCESS.md).
 5. **Community health**: enable Issues and Discussions if you intend to maintain a community; the templates and contribution guidance are already in `.github`.
