@@ -177,3 +177,54 @@ class RoutingCheck(unittest.TestCase):
         self.assertFalse(any(v.compare(old, dict(old, seconds=4)).values()))
         with self.assertRaises(v.Failure):
             v.compare(old, dict(new, schema=2))
+
+    def test_pair_language_is_the_authored_column_even_for_mixed_text(self):
+        pairs = [row for row in v.cases({"datasets": {}}).values() if row["group"] == "pairs"]
+        self.assertEqual(24, sum(row["language"] == "en" for row in pairs))
+        self.assertEqual(24, sum(row["language"] == "ru" for row in pairs))
+
+    def test_incomplete_pairs_do_not_shrink_the_diagnostic_denominator(self):
+        counts = v.metrics([dict(hypothesis="backend", errors=["personal setup"],
+                                 project=dict(violations=[], hypothesis_match=True))])
+        for side in v.SERVERS:
+            self.assertEqual(1, counts.get(side + "_hypothesis_total"))
+        self.assertEqual(1, counts.get("project_hypothesis_match"))
+        self.assertEqual(1, counts.get("personal_hypothesis_unmeasured"))
+
+    def test_wrong_semantics_are_diagnostic_even_when_the_adapters_agree(self):
+        original, load = v.Client.call, v.cases
+        ids = ["R01en", "N04en", "N03en", "R02ru", "R04ru", "R01ru", "U03en", "U04ru"]
+        rows = load({"datasets": {}})
+        queries = {rows["pairs/" + key]["query"]: key for key in ids}
+
+        def subset(report):
+            return {k: row for k, row in load(report).items() if row["query"] in queries}
+
+        async def altered(client, name, *args, **kw):
+            body = await original(client, name, *args, **kw)
+            key = queries.get(kw.get("task"))
+            if name == "route_task":
+                if key == "R01en":
+                    body["roles"] = []
+                if key == "R04ru":
+                    body["priority_skills"] = ["code-review"]
+                if key in ("U03en", "U04ru"):
+                    body["required_setup_policy"] = {}
+            if name in ("route_task", "prepare_task"):
+                if key == "N04en":
+                    body["visual_phase"] = "none"
+                if key == "N03en":
+                    body["routing_decision"]["intent_mode"] = "EXPORT_PROMPT"
+                if key == "R02ru":
+                    body["secondary_profiles"].append("accessibility-qa")
+            if name == "prepare_stage" and key == "R01ru":
+                body["review_only"] = False
+            return body
+
+        with patch.object(v, "cases", subset), patch.object(v.Client, "call", altered):
+            code, report = self.invoke("--mode", "diagnostic")
+        self.assertEqual(0, code, report["technical"])
+        for key in ids:
+            for side in v.SERVERS:
+                with self.subTest(key=key, side=side):
+                    self.assertIs(report["rows"]["pairs/" + key][side]["hypothesis_match"], False)
