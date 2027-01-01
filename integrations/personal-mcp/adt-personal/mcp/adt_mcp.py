@@ -96,13 +96,14 @@ CODE_REVIEW = re.compile(
     r'(?=$|[,.:;!?]| перед слиянием\b| без (?:изменений|правок)\b| (?:и )?ничего не\b)'
     r'|review this without (?:making changes|editing)'
     rf'|{REVIEW_OBJECT}(?: #?\d+)? (?:review|ревью)|code[ -]review|ревью кода)\b')
+POSITIVE_OBJECT = r'(?! (?:[a-z]+ly ){0,2}(?:nothing|no|none|neither|zero|0|not (?:one|a single))\b)'
 CODE_CHANGE = re.compile(
     r'\b(?:исправь|поправь|почини|отредактируй|внеси (?:правки|изменения)|apply fixes|'
     r'(?:^|(?<=[.!?;] )|(?:and|then|и|затем) )(?:implement|реализуй)|'
-    r'(?:and|then) (?:edit|modify|fix|(?:make|apply) (?:the )?(?:requested )?changes)|'
+    r'(?:(?<=\band )|(?<=\bthen ))(?:edit|modify|fix|(?:make|apply) (?:the )?(?:requested )?changes)|'
     r'(?:fix|edit|modify|patch|(?:and|then) change) (?:the |this |any )?'
     r'(?:code|bugs?|errors?|issues?|defects?|it|pr|files?))'
-    r'\b(?! (?:nothing|no|none|neither)\b)')
+    r'\b' + POSITIVE_OBJECT)
 REVIEW_GUIDANCE = 'Read-only code review. Report findings and evidence. Do not edit files.'
 
 # Bind failure states to their subject. A color or a request to configure CI isn't a failure.
@@ -118,10 +119,21 @@ DOC_OBJECT = rf'(?:документац\w*|documentation|readme|docs|описа�
 DOC_EDIT = re.compile(
     r'\b(?:обнови(?:ть|шь|те)?|дополни(?:ть|шь|те)?|перепиш(?:и|ешь)|поправ(?:ь|ишь)|'
     r'проверь|проверить|отредактируй|напиши|составь|edit|update|review|write|draft|generate|rewrite)'
-    r'(?:,? (?:пожалуйста|please),?)? '
+    rf'(?:,? (?:пожалуйста|please),?)?{POSITIVE_OBJECT}(?! me (?:on|about)\b) '
     r'(?:(?!(?:and|и|по|согласно|from|per|using|according|in|безопасность|авторизацию|аутентификацию)\b)[\w-]+ ){0,2}'
     rf'(?:api[- ]?)?{DOC_OBJECT}\b'
     rf'(?! (?:и|and) (?:the )?{API_OBJECT}\b)')
+
+# A PR can be about a redesign or recovery without asking us to perform it.
+# Only a separate affirmative instruction can change the scope of a review.
+ACTION_START = r'(?:^|[.,;!?] |\b(?:and|then|и|затем) )(?:(?:please|пожалуйста),? )?'
+DOC_WRITE = re.compile(ACTION_START + r'(?!(?:review|проверь|проверить)\b)' + DOC_EDIT.pattern)
+VISUAL_CHANGE = re.compile(
+    r'(?:design|build|make|create|redesign|improve|создай|разработай|сделай|нарисуй|спроектируй|'
+    r'подготовь|переделай|переработай|измени|освежи|улучши)\b' + POSITIVE_OBJECT)
+# Split on actions, keeping shared objects such as "build a REST API and a UI".
+REVIEW_ACTION = re.compile(ACTION_START + rf'(?={VISUAL_CHANGE.pattern}|{CODE_REVIEW.pattern})')
+RECOVERY_ACTION = re.compile(ACTION_START + r'(?:restore|restart|recover|восстанови|перезапусти)\b' + POSITIVE_OBJECT)
 
 
 def _restricted_method(method: str, restriction: str) -> str:
@@ -876,21 +888,22 @@ class Toolkit:
                 # Failure of one optional skill must not misrepresent its activation.
                 errors.append({'name': name, 'error_type': type(exc).__name__})
 
-        lower = task.casefold()
-        if routing['profile'] == 'observability-sre' and decision['excluded_clauses']:
-            lower = _split_explicit_prohibitions(task)[0].casefold()
+        actionable_task = _split_explicit_prohibitions(task)[0] if decision['excluded_clauses'] else task
+        lower = ' '.join(actionable_task.casefold().split())
         profiles = routing['profiles']
         if routing['review_only']:
             role = 'reviewer'
         elif len(profiles) > 1 or routing['profile'] == 'ui-orchestra':
             role = 'orchestrator'
-        elif not CODE_CHANGE.search(lower) and ('review' in lower or 'ревью' in lower or 'проверка кода' in lower):
+        elif (('review' in lower or 'ревью' in lower or 'проверка кода' in lower)
+              and not CODE_CHANGE.search(lower) and not DOC_WRITE.search(lower)):
             role = 'reviewer'
         elif routing['profile'].startswith('qa-'):
             role = 'qa-verifier'
         elif (routing['profile'] == 'observability-sre'
               and re.search(r'\b(?:почему|разбери|разберись|диагностируй|why|investigate|diagnose)\b', lower)
-              and not CODE_CHANGE.search(lower) and not has_build_intent(lower)):
+              and not CODE_CHANGE.search(lower) and not has_build_intent(lower)
+              and not RECOVERY_ACTION.search(lower)):
             # An investigation needs reproduction and evidence, not instructions to edit.
             role = 'qa-verifier'
         elif routing['profile'] == 'research':
@@ -1303,7 +1316,14 @@ class Toolkit:
         explicit_prompt = (profile == 'prompt-refinement' or
                            (not profile and 'prompt-refinement' in available and _explicit_prompt_request(text)))
         change = CODE_CHANGE.search(text)
-        review_only = (not profile and not explicit_prompt and not change and bool(CODE_REVIEW.search(text)))
+        review_candidate = (not profile and not explicit_prompt and not change and bool(CODE_REVIEW.search(text))
+                            and not DOC_WRITE.search(text))
+        if review_candidate:
+            # Bind a visual action to its own object, not the subject of the PR.
+            visual_text = '; '.join(clause for clause in REVIEW_ACTION.split(visual_text)
+                                    if VISUAL_CHANGE.match(clause))
+        phase = 'none' if explicit_prompt else _visual_phase(visual_text, excluded_clauses)
+        review_only = review_candidate and phase == 'none'
         if explicit_prompt:
             matches = {'prompt-refinement': ['explicit-prompt-artifact']}
         elif review_only:
@@ -1315,7 +1335,6 @@ class Toolkit:
             matches['codex-feature'] = [change.group()]
         secondary: list[str] = []
         deferred: list[str] = []
-        phase = 'none' if explicit_prompt or review_only else _visual_phase(visual_text, excluded_clauses)
         visual_phase = 'none'
         if profile:
             chosen = profile

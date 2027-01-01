@@ -557,6 +557,15 @@ class TestToolkitMCP(unittest.TestCase):
                      'Review this without making changes', 'Look at my PR, do not fix the code',
                      'Review this PR and apply no changes', 'Review the PR and edit no files',
                      'Review this PR and fix nothing', 'Look at the diff and modify none of the files',
+                     'Review the PR and fix absolutely nothing', 'Review the PR and edit zero files',
+                     'Review the diff and modify precisely no files', 'Review PR and fix 0 issues',
+                     'Review PR and edit not a single file', 'Review PR and edit zero README files',
+                     'Review PR and update absolutely no documentation', 'Review PR and redesign nothing',
+                     'Review the PR for UI redesign and build logs', 'Review PR and update me on README',
+                     'Review PR for landing page and build logs',
+                     'Look at this PR and do not redesign the UI', 'Оцени PR и не создавай сайт',
+                     'Review this PR for a UI redesign, no edits', 'Review PR and update me',
+                     'Review PR and check the README', 'Look at the PR and review documentation',
                      'Проверь код и ничего не меняй', 'Оцени изменения без правок',
                      'Review PR, never change the code'):
             with self.subTest(task=task):
@@ -611,7 +620,8 @@ class TestToolkitMCP(unittest.TestCase):
                      'Измени внешний вид карточки', 'Освежи оформление формы', 'Переработай экран',
                      'Сделай страницу удобнее', 'Переработай визуальную часть сайта',
                      'Исправь дизайн страницы оформления заказа', 'Переделай экран документации',
-                     'Измени оформление README и переделай интерфейс'):
+                     'Измени оформление README и переделай интерфейс', 'Look at this PR and redesign the UI',
+                     'Глянь этот PR и переделай интерфейс', 'Redesign the UI, then look at this PR'):
             with self.subTest(task=task):
                 route = self.tk.route(task)
                 self.assertEqual(('ui-orchestra', 'audit-proposal'), (route['profile'], route['visual_phase']))
@@ -626,6 +636,15 @@ class TestToolkitMCP(unittest.TestCase):
                 self.assertEqual('none', self.tk.route(task)['visual_phase'])
         self.assertEqual('audit-only', self.tk.route('Проведи аудит дизайна без изменений')['visual_phase'])
         self.assertEqual('create-design', self.tk.route('Переработай интерфейс и создай сайт')['visual_phase'])
+        for task in ('Оцени PR и создай сайт', 'Check this PR and build a booking screen',
+                     'Review PR and build a REST API and a UI', 'Оцени PR и создай API и интерфейс'):
+            with self.subTest(task=task):
+                route = self.tk.route(task)
+                self.assertEqual(('ui-orchestra', 'create-design'), (route['profile'], route['visual_phase']))
+                stage = self.tk.prepare_stage(task, 'Implement the API', requested_skills=['implementation'])
+                self.assertEqual('APPROVAL_REQUIRED', stage['visual_gate'])
+                self.assertEqual(['implementation'], stage['deferred_skills'])
+                self.assertFalse(stage['loaded_skills'])
 
     def test_terminal_no_audit_is_a_prohibition_not_a_second_request(self):
         for task in ("Check REST API. No SEO audit", "No seo-audit. Check REST API"):

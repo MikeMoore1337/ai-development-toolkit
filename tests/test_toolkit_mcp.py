@@ -214,17 +214,33 @@ class ToolkitMcpTests(unittest.TestCase):
             with self.subTest(task=task):
                 self.assertNotEqual("observability-sre", tk.route(task)["profile"])
 
+    def test_review_with_independent_edit_keeps_documentation_intent(self):
+        tk = mcp._stage_adapter().Toolkit(ROOT)
+        for task in ("Look at this PR and update README", "Review PR and update the API documentation",
+                     "Посмотри PR и обнови документацию API", "Обнови README и посмотри PR",
+                     "Review this PR, then edit the API documentation"):
+            with self.subTest(task=task):
+                prepared = tk.prepare_task(task, existing_skills=[], existing_roles=[])
+                self.assertFalse(prepared["review_only"])
+                self.assertEqual("docs-technical", prepared["primary_profile"])
+                self.assertEqual("documentation-maintenance", prepared["skills_to_consult"][0])
+                self.assertEqual("implementer", prepared["role_to_consult"])
+
     def test_incident_questions_do_not_load_implementation_instructions(self):
         tk = mcp._stage_adapter().Toolkit(ROOT)
         for task in ("Почему сервис перестал отвечать?", "Why has the service stopped responding?",
                      "Разбери недоступность API", "Investigate the delayed alert",
-                     "Diagnose the outage, do not fix the code"):
+                     "Diagnose the outage, do not fix the code", "Investigate the outage, do not restore service",
+                     "Investigate the outage without restarting the server", "Investigate the outage and restart nothing",
+                     "Investigate why the restart failed during the outage"):
             with self.subTest(task=task):
                 prepared = tk.prepare_task(task, existing_skills=[], existing_roles=[])
                 self.assertEqual("observability-sre", prepared["primary_profile"])
                 self.assertEqual(["qa-verifier"], [r["name"] for r in prepared["loaded_roles"]])
                 self.assertNotIn("implementation", prepared["skills_to_consult"])
-        for task in ("Добавь мониторинг", "Investigate the outage and fix the bug"):
+        for task in ("Добавь мониторинг", "Investigate the outage and fix the bug",
+                     "Investigate the outage and restore service", "Diagnose the incident then restart the server",
+                     "Разберись, почему сервис не отвечает, и восстанови его"):
             with self.subTest(task=task):
                 self.assertEqual("implementer", tk.prepare_task(task)["role_to_consult"])
 
