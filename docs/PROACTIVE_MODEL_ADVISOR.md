@@ -218,6 +218,41 @@ call or blocks routine task progress. Source tests cannot prove client behavior.
 
 Native #401 acceptance found the client may omit the new-risk MCP checkpoint after confirming real defects. An independent, **separately trusted and manually enabled** [Stop hook](MODEL_ADVISOR_STOP_HOOK.md) can ask the current model to show an optional review advisory at turn end **only if a separately trusted host provides task-scoped ownership** (`adt_workflow_scope=TOOLKIT_MODEL_ADVISOR`). Stock Codex Stop events cannot provide that field, so the hook is intentionally inert there, preserving external-native workflows. Assistant-written markers cannot activate it. It is never installed by the Advisor setup, does not execute another model, and requires native acceptance after host support becomes available.
 
+## Independent review on the current model
+
+When the owner explicitly approves one independent review on the current
+model, the Codex V2 host sets `consent.purpose=INDEPENDENT_REVIEW` for
+`toolkit_codex_prepare_delegation`. Keep `mode=RECOMMEND_WITH_CONFIRMATION`,
+`approved_models=[current_model]`, `max_extra_calls=1` and per-call
+confirmation. Use the same task ID, live inventory revision, verified V2
+capabilities, cost evidence or complete subscription guard, and one-shot
+ledger described below. Pass the original context to the claim. The plan
+binds the purpose and prefixes the reviewer message with read-only
+instructions. The host must enforce permissions and use `fork_turns=none`.
+
+The review consumes one extra call. It does not change the primary model.
+`SINGLE_MODEL`, automatic selection, generic dispatch and V1 do not accept
+this exception. A declared purpose alone grants no permission.
+
+With only the current model in the inventory the advisor still recommends
+`SINGLE_MODEL`. An explicit one-call approval can use the V2 path above.
+
+For a PR, set `consent.review_target` to an object containing `repository`
+(`owner/name`) and `head_sha` (40 lowercase hex digits) before reservation.
+The fingerprint covers the target and the reviewer instructions. Recheck
+the target before spawn. A task outside Git can omit it.
+
+The reviewer returns one JSON object with the same two fields, a `verdict`
+of `NO_FINDINGS` or `CHANGES_REQUESTED`, and a nonempty `summary` of the
+checks and findings. Independently refresh the PR from the host and pass
+its repository and head as `current_review_target` to
+`toolkit_codex_review_delegation`. Do not copy these from the response.
+With a claimed lease and matching evidence, `revision_review.status` is
+`CALLER_TARGET_MATCHED`. Missing, stale or malformed evidence leaves it
+`NOT_VERIFIED` even if the call completed. Neither status grants approval.
+The host must assess the findings. The one-shot receipt records technical
+completion only, without the review text. Never retry a consumed lease.
+
 ## Approved native delegation for V1/V2
 
 An advisor choice does not execute a model. Native consultation requires

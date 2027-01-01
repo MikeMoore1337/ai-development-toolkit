@@ -1547,9 +1547,10 @@ def _host_orchestration_tool(tk: Toolkit, name: str, args: dict[str, Any]) -> di
                               subscription_guard=args.get('subscription_guard'))
     if name == 'toolkit_codex_review_delegation':
         required = {'plan', 'spawn_response', 'wait_response'}
-        if not required <= set(args) or set(args) - required - {'host_claimed_one_shot_lease'}:
+        if not required <= set(args) or set(args) - required - {'host_claimed_one_shot_lease', 'current_review_target'}:
             raise ToolkitError('INVALID_REVIEW_ARGUMENTS')
         return module.review(args['plan'], args['spawn_response'], args['wait_response'],
+                             current_review_target=args.get('current_review_target'),
                              host_claimed_one_shot_lease=args.get('host_claimed_one_shot_lease', False))
     raise ToolkitError('UNKNOWN_CODEX_CONTRACT_TOOL')
 
@@ -1571,6 +1572,7 @@ TOOLS: list[dict[str, Any]] = [
      'inputSchema':{'type':'object','properties':{
          'plan':{'type':'object'},'spawn_response':{'type':'object'},
          'wait_response':{'type':'object'},
+         'current_review_target':{'type':'object'},
          'host_claimed_one_shot_lease':{'type':'boolean'}},
          'required':['plan','spawn_response','wait_response'],'additionalProperties':False}},
 

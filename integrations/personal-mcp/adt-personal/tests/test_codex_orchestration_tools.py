@@ -3,6 +3,7 @@
 All native tool data here are synthetic. No Codex agents, APIs, local project
 writes, or spend. The dedicated Toolkit checkout must match SHA256SUMS.
 """
+import json
 import sys
 import unittest
 from pathlib import Path
@@ -59,6 +60,48 @@ class PersonalCodexOrchestrationTests(unittest.TestCase):
             self.assertTrue(tools[name]["annotations"]["readOnlyHint"])
             self.assertFalse(tools[name]["annotations"]["destructiveHint"])
         self.assertEqual(self.tk.info()["mcp_server_version"], "0.1.20")
+
+    def test_manual_same_model_review_requires_explicit_purpose_in_v2(self):
+        args = self.args()
+        args["target_model"] = args["request"]["current_model"]
+        args["consent"]["approved_models"] = [args["target_model"]]
+        args["native_runtime"] = "V2"
+        args["client_snapshot"].update(native_runtime="V2", native_model_override="VERIFIED")
+        prepare = "toolkit_codex_prepare_delegation"
+        self.assertTrue(self.call(prepare, args)["result"]["isError"])
+        args["consent"]["purpose"] = "INDEPENDENT_REVIEW"
+        reply = self.call(prepare, args)
+        self.assertFalse(reply["result"].get("isError"), reply)
+        plan = reply["result"]["structuredContent"]
+        self.assertEqual(plan["purpose"], "INDEPENDENT_REVIEW")
+        self.assertEqual(plan["primary_model"], plan["requested_model"])
+        self.assertEqual(plan["native_spawn_arguments"]["fork_turns"], "none")
+        self.assertFalse(plan["host_executed"])
+        self.assertFalse(plan["host_lease_observed"])
+
+    def test_current_model_pr_review_requires_matching_fresh_evidence(self):
+        args = self.args()
+        target = {"repository": "example/project", "head_sha": "b" * 40}
+        model = args["request"]["current_model"]
+        args.update(native_runtime="V2", target_model=model)
+        args["client_snapshot"].update(native_runtime="V2", native_model_override="VERIFIED")
+        args["consent"].update(approved_models=[model], purpose="INDEPENDENT_REVIEW", review_target=target)
+        prepare = "toolkit_codex_prepare_delegation"
+        plan = self.call(prepare, args)["result"]["structuredContent"]
+        ref = plan["native_spawn_arguments"]["task_name"]
+        review = "toolkit_codex_review_delegation"
+        completed = json.dumps(dict(target, verdict="NO_FINDINGS", summary="Checked the API contract."))
+        params = dict(plan=plan, spawn_response={"task_name": ref}, host_claimed_one_shot_lease=True,
+                      wait_response={"agents": [{"agent_name": ref, "agent_status": {"completed": completed}}]})
+        for supplied, expected in (({}, "NOT_VERIFIED"), ({"current_review_target": target}, "CALLER_TARGET_MATCHED"),
+                                   ({"current_review_target": dict(target, head_sha="c" * 40)}, "NOT_VERIFIED")):
+            with self.subTest(expected=expected):
+                result = self.call(review, {**params, **supplied})["result"]["structuredContent"]
+                self.assertEqual(expected, result["revision_review"]["status"])
+                self.assertEqual("NOT_GRANTED", result["revision_review"]["approval"])
+                self.assertNotIn("Checked the API", json.dumps(result))
+        args["consent"]["review_target"] = {"repository": "example/project"}
+        self.assertTrue(self.call(prepare, args)["result"]["isError"])
 
     def test_prepare_denied_without_zero_cost_verified(self):
         args = self.args()

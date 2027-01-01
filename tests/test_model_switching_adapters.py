@@ -44,6 +44,17 @@ class AdapterTests(unittest.TestCase):
         self.assertEqual(1, value["next_state"]["calls_used"])
         self.assertEqual("NOT_MEASURED", value["quality_benefit"])
 
+    def test_native_review_purpose_cannot_authorize_generic_callbacks(self):
+        req = self.req()
+        calls, snap, invoke = self.harness(req)
+        consent = dict(self.consent("RECOMMEND_WITH_CONFIRMATION"),
+                       approved_models=[req["current_model"]])
+        for extra in ({}, {"purpose": "INDEPENDENT_REVIEW"}):
+            with self.subTest(extra=extra), self.assertRaisesRegex(adapter.AdapterError, "CONSENT_DENIED"):
+                adapter.dispatch(req, {**consent, **extra}, req["current_model"], self.state(),
+                                 snapshot=snap, invoke=invoke, confirmed_for_this_call=True)
+        self.assertEqual([], calls)
+
     def test_manual_mode_requires_per_call_confirmation(self):
         req = self.req()
         calls, snap, invoke = self.harness(req)
