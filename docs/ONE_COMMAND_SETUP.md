@@ -30,6 +30,8 @@ The Linux/macOS installer currently registers **Codex**, not Claude Code. For a 
 
 **Desktop:** fully restart the app, open the intended local project, inspect its MCP server/tool list, then request real `toolkit_info` and `toolkit_prepare_task` calls there. **CLI:** inspect `codex mcp get ai-development-toolkit`, start a new `codex` session in the project and check `/mcp`, then make the same calls. If you use both surfaces, verify both. A successful file write, installer self-check or CI smoke test does **not** prove model invocation. On Windows you may also run `py -3 "$env:LOCALAPPDATA\ADT-Personal\toolkit-source\integrations\personal-mcp\adt-personal\diagnose_mcp.py"`.
 
+In the tool trace, confirm `toolkit_info` returns `mcp_server_version` and `mode` set to `READ_ONLY`. Call `toolkit_prepare_task` with `{"task":"Review API tests with pytest","max_skills":1}` and inspect `loaded_skills` and the guidance. A stdio check alone cannot confirm a client call. For [Cursor](../integrations/cursor-plugin/README.md) also check the registration mode.
+
 The command is safe to repeat with an **unchanged clean** dedicated checkout. It neither updates the local Git source nor installs skills into projects. If the destination is owned by unrelated content or has modifications, stop and inspect rather than deleting or overwriting it. Source auto-update is [a separate opt-in](UPDATING.md); installed MCP launcher upgrades are separate too.
 
 ## Install the plugin directly from the GitHub repository
@@ -46,7 +48,13 @@ This command **adds the marketplace source only**. It does not install the plugi
 
 Alternatively, if the user already has a trusted local checkout, open that repository as the workspace in the supported desktop client (or run `codex plugin marketplace add ./path/to/ai-development-toolkit` with a real path). The same checked-in marketplace exposes the plugin. Use `codex plugin marketplace list` to inspect configured sources.
 
-This installation path applies to **supported local Codex/ChatGPT desktop surfaces**, not to ChatGPT web, iOS or Android. Those may allow independent ZIP import through their own UI, depending on account and client support: [ChatGPT ZIP import](../integrations/chatgpt-plugin/README.md). The checked-in source plugin version is `0.1.2`; an existing private installed shell `0.1.8` is a separate installation. Do not overwrite it.
+This installation path applies to **supported local Codex/ChatGPT desktop surfaces**, not to ChatGPT web, iOS or Android. Those may allow independent ZIP import through their own UI, depending on account and client support: [ChatGPT ZIP import](../integrations/chatgpt-plugin/README.md).
+
+## Check versions
+
+The source versions in this checkout are [ChatGPT `0.1.5`](../integrations/chatgpt-plugin/ai-development-toolkit/plugin.json) · [Personal MCP `0.1.20`](../integrations/personal-mcp/adt-personal/mcp/adt_mcp.py).
+
+Check each component against its own source. The [integration archive](INTEGRATION_SOURCE_RELEASES.md) has its own tag and checksum. Check the installed plugin version in the client and the running server's `mcp_server_version` in its response. The `toolkit_version` field identifies the core ADT checkout. Updating Git alone does not replace installed components.
 
 **Scope:** self-service distribution from GitHub only. No universal-public-directory listing, developer review or publication is necessary or planned.
 

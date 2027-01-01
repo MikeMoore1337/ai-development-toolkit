@@ -64,6 +64,13 @@ The default target is `~/.cursor/plugins/local/ai-development-toolkit`. Each mut
 
 ### Check the result
 
+Run `install` without `--apply` first. Compare `mcp_mode` in the preview and installation result.
+
+- `bundled` adds a Personal MCP launcher to the local plugin. If a global ADT entry already exists, stop before applying. Check the registration name and paths, then preview again with `--reuse-global-mcp`.
+- `reuse-global` uses that existing entry. Check `global_adt_mcp_registered=true` and `mcp.status=READY` in the `doctor` report. Restore a missing registration before repeating the check.
+
+Update the Git checkout, the plugin via `manage.py update` and the [installed Personal MCP](../personal-mcp/README.md) separately. Before `rollback --apply`, review `ROLLBACK_PREVIEW` and the target state. A successful rollback returns `RESTORED_PREVIOUS` for a restored backup or `UNINSTALLED` after a first install. Run `doctor` again and reload the window.
+
 - Exit code 0 means the diagnostic ran. `status=MANAGED_CLEAN` verifies the installed files. Also check `mcp_mode` and `mcp.status`.
 - `READY` means the configured command can be found in the diagnostic environment and the local server files and source manifest exist. In `reuse-global` mode the probe uses the global entry's paths. It does not execute the command from that entry.
 - For `BLOCKED`, follow `mcp.reason`. Check the interpreter, both server files and the checkout. For a missing global entry, restore the original registration. Run `doctor` again. For `NOT_CHECKED`, inspect the plugin status first.
