@@ -712,7 +712,7 @@ def add_junit(report, collection, files, declared):
         sources[digest] = _revision(root, declared, section)
         runs = _metadata(root, {"run_id"})
         sources[digest]["run"] = (hashlib.sha256(next(iter(runs)).encode()).hexdigest()
-                                  if len(runs) == 1 else None)
+                                  if len(runs) == 1 and next(iter(runs)).strip() else None)
         for case in root.iter("testcase"):
             node, result = _case(case, index, uncertain)
             if not node:
@@ -732,6 +732,7 @@ def add_junit(report, collection, files, declared):
         outcomes = {r["result"] for r in rows}
         revisions = {sources[r["source"]]["revision_status"] for r in rows}
         runs = {sources[r["source"]]["run"] for r in rows} - {None}
+        reason = None
         if match["status"] != "FOUND":
             status = match["status"]
         elif ref in unclear:
@@ -742,10 +743,17 @@ def add_junit(report, collection, files, declared):
             status = "CONFLICTING_RESULTS"
         elif revisions != {"MATCH"}:
             status = next(iter(revisions)) if len(revisions) == 1 else "REVISION_NOT_VERIFIED"
+        # A source declares at most one run. Empty rerun records can hide
+        # failures, so each repeated pass needs a distinct declared run.
+        elif outcomes == {"PASSED"} and len(rows) > 1 and len(runs) < len(rows):
+            status = "AMBIGUOUS"
+            reason = "AMBIGUOUS_RETRIES"
         else:
             status = next(iter(outcomes))
         results[ref] = {"status": status, "observations": rows, "distinct_runs": len(runs),
                         "possible_flake": "PASSED" in outcomes and bool({"FAILED", "ERROR"} & outcomes)}
+        if reason:
+            results[ref]["reason"] = reason
     report["junit"] = {"sources": sources, "duplicate_reports": duplicates,
                        "unresolved": dict(unresolved), "tests": results, "summary": _coverage(report, results)}
 
